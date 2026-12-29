@@ -1073,7 +1073,7 @@ function costLines(R) {
     if (num(j.repair) > 0) L.push(Object.assign({}, base, { cat: 'Təmir', amount: num(j.repair) }));
     if (num(j.rent) > 0) L.push(Object.assign({}, base, { cat: 'Texnika icarəsi', amount: num(j.rent) }));
   });
-  DB.accruals.forEach(a => { const w = worker(a.workerId); L.push({ date: a.date, cat: 'İşçi', amount: num(a.amount), fieldId: a.fieldId || '', module: a.module || 'taxil', note: w ? w.name : 'İşçi', src: 'İşçi', ref: a.id, kind: 'accrual' }); });
+  DB.accruals.forEach(a => { const w = worker(a.workerId); L.push({ date: a.date, cat: 'İşçi', amount: num(a.amount), fieldId: a.fieldId || '', module: a.module || 'taxil', note: (w ? w.name : 'İşçi') + (accTxt(a) ? ' · ' + accTxt(a) : ''), src: 'İşçi', ref: a.id, kind: 'accrual' }); });
   return L.filter(l => inRange(l.date, R));
 }
 function incomeLines(R) {
@@ -1982,25 +1982,39 @@ A.edit_job = ds => jobForm(Object.assign({}, byId('jobs', ds.id)));
 A.del_job = ds => confirmBox('Bu iş qeydi silinsin? Ona bağlı xərclər də silinəcək.', () => { DB.jobs = DB.jobs.filter(x => x.id !== ds.id); });
 
 /* ---------- İşçilər ---------- */
+// ödəniş növləri: t – adı, r – qiymət xanasının adı, q – görülən işin adı, u – vahid
+const WPAY = {
+  gunluk: { t: 'Gündəlik', r: '1 günə, ₼', q: 'Neçə gün işləyib', u: 'gün', b: 'İş günü yaz' },
+  ayliq: { t: 'Aylıq', r: '1 aya, ₼', q: 'Neçə gün işləyib (məcburi deyil)', u: 'gün', b: 'Maaş yaz' },
+  hektar: { t: 'Hektara görə', r: '1 hektara, ₼', q: 'Neçə hektar iş görüb', u: 'ha', b: 'Hektar yaz' },
+  ton: { t: 'Tona görə', r: '1 tona, ₼', q: 'Neçə ton', u: 'ton', b: 'Ton yaz' },
+  kq: { t: 'Kiloqrama görə', r: '1 kiloqrama, ₼', q: 'Neçə kiloqram', u: 'kq', b: 'Kiloqram yaz' }
+};
+const wp = k => WPAY[k] || WPAY.gunluk;
+const payOpts = sel => opts(Object.entries(WPAY).map(([v, x]) => ({ v, t: x.t })), sel);
+const accPay = a => a.pay || 'gunluk';
+const accQty = a => a.qty !== undefined ? num(a.qty) : num(a.days);
+const accTxt = a => accQty(a) ? `${fmtN(accQty(a))} ${wp(accPay(a)).u}` : '';
+const wmoney = n => String(Math.round(num(n) * 1e4) / 1e4).replace('.', ',') + ' ₼'; // qəpikdən kiçik qiymətlər də görünsün (məs. 0,015 ₼/kq)
 function pageWorkers() {
   const m0 = todayStr().slice(0, 7);
   const rows = DB.workers.map(w => {
     const acc = DB.accruals.filter(a => a.workerId === w.id);
-    const days = sum(acc.filter(a => a.date.slice(0, 7) === m0), a => num(a.days));
+    const mw = {}; acc.filter(a => a.date.slice(0, 7) === m0).forEach(a => { const u = wp(accPay(a)).u; if (accQty(a)) mw[u] = r2((mw[u] || 0) + accQty(a)); });
     const bal = workerBalance(w.id);
-    return `<tr><td><b>${esc(w.name)}</b><div style="font-size:12.5px;color:var(--muted)">${esc(w.role || '')}${w.phone ? ' · ' + esc(w.phone) : ''}</div></td><td>${w.pay === 'gunluk' ? `Gündəlik ${fmt(w.rate)}` : `Aylıq ${fmt(w.rate)}`}</td><td class="n">${fmtN(days)}</td><td class="n">${fmt(sum(acc, a => num(a.amount)))}</td><td class="n">${fmt(sum(DB.wpays.filter(p => p.workerId === w.id), p => num(p.amount)))}</td><td class="n ${bal > 0 ? 'neg' : ''}"><b>${fmt(bal)}</b></td>
-      <td class="acts no-print"><button type="button" class="btn sm" data-a="newAccrual" data-worker="${w.id}">${w.pay === 'gunluk' ? 'İş günü yaz' : 'Maaş yaz'}</button> <button type="button" class="btn sm" data-a="newWPay" data-worker="${w.id}">Ödəniş et</button> <button type="button" class="icon-btn" data-a="edit_worker" data-id="${w.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_worker" data-id="${w.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
+    return `<tr><td><b>${esc(w.name)}</b><div style="font-size:12.5px;color:var(--muted)">${esc(w.role || '')}${w.phone ? ' · ' + esc(w.phone) : ''}</div></td><td>${wp(w.pay).t}<div><b>${wmoney(w.rate)}</b></div></td><td class="n">${Object.entries(mw).map(([u, v]) => `<div>${fmtN(v)} ${u}</div>`).join('') || '—'}</td><td class="n">${fmt(sum(acc, a => num(a.amount)))}</td><td class="n">${fmt(sum(DB.wpays.filter(p => p.workerId === w.id), p => num(p.amount)))}</td><td class="n ${bal > 0 ? 'neg' : ''}"><b>${fmt(bal)}</b></td>
+      <td class="acts no-print"><button type="button" class="btn sm" data-a="newAccrual" data-worker="${w.id}">${wp(w.pay).b}</button> <button type="button" class="btn sm" data-a="newWPay" data-worker="${w.id}">Ödəniş et</button> <button type="button" class="icon-btn" data-a="edit_worker" data-id="${w.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_worker" data-id="${w.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
   }).join('');
   const ops = [...DB.accruals.map(a => ({ t: 'acc', o: a })), ...DB.wpays.map(p => ({ t: 'pay', o: p }))].sort((a, b) => b.o.date.localeCompare(a.o.date)).slice(0, 60);
   const totalBal = sum(DB.workers, w => Math.max(0, workerBalance(w.id)));
   return {
     title: 'İşçilər', sub: `${DB.workers.length} nəfər · ödənilməmiş borc ${fmt(totalBal)}`,
     actions: `<button type="button" class="btn pri" data-a="newWorker">+ İşçi əlavə et</button>`,
-    body: `<div class="card">${DB.workers.length ? `<div class="tw"><table><thead><tr><th>İşçi</th><th>Ödəniş</th><th class="n">Bu ay gün</th><th class="n">Hesablanıb</th><th class="n">Ödənib</th><th class="n">Qalıq borc</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">İşçi yoxdur</div>'}</div>
+    body: `<div class="card">${DB.workers.length ? `<div class="tw"><table><thead><tr><th>İşçi</th><th>Ödəniş</th><th class="n">Bu ay işi</th><th class="n">Hesablanıb</th><th class="n">Ödənib</th><th class="n">Qalıq borc</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">İşçi yoxdur</div>'}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Qeydlər</h3></div>
-      ${ops.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>İşçi</th><th>Növ</th><th>Sahə</th><th class="n">Gün</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
+      ${ops.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>İşçi</th><th>Növ</th><th>Sahə</th><th class="n">Gördüyü iş</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
       ${ops.map(x => x.t === 'acc'
-        ? `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td>Hesablandı${x.o.note ? ' · ' + esc(x.o.note) : ''}</td><td>${esc(fieldName(x.o.fieldId))}</td><td class="n">${num(x.o.days) ? fmtN(x.o.days) : '—'}</td><td class="n">${fmt(x.o.amount)}</td>${rowActs('accrual', x.o.id)}</tr>`
+        ? `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td>Hesablandı${x.o.note ? ' · ' + esc(x.o.note) : ''}</td><td>${esc(fieldName(x.o.fieldId))}</td><td class="n">${accTxt(x.o) || '—'}${num(x.o.rate) && accPay(x.o) !== 'ayliq' && accTxt(x.o) ? `<div style="font-size:13px;color:var(--muted)">× ${wmoney(x.o.rate)}</div>` : ''}</td><td class="n">${fmt(x.o.amount)}</td>${rowActs('accrual', x.o.id)}</tr>`
         : `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td><span class="tag paid">Ödəniş</span>${x.o.note ? ' ' + esc(x.o.note) : ''}</td><td>—</td><td class="n">—</td><td class="n pos">${fmt(x.o.amount)}</td>${rowActs('wpay', x.o.id, true)}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Qeyd yoxdur</div>'}</div>`
   };
@@ -2011,13 +2025,13 @@ function workerForm(w) {
     ${F('Ad, soyad', 'name', inp('name', w.name), 'full')}
     ${F('Vəzifə', 'role', inp('role', w.role, 'text', 'placeholder="Məs: traktorçu, fəhlə"'))}
     ${F('Telefon', 'phone', inp('phone', w.phone, 'tel'))}
-    ${F('Ödəniş növü', 'pay', sel('pay', opts([{ v: 'gunluk', t: 'Gündəlik' }, { v: 'ayliq', t: 'Aylıq' }], w.pay)))}
-    ${F('Məbləğ, ₼ (günlük və ya aylıq)', 'rate', numInp('rate', w.rate))}
+    ${F('Ödəniş növü', 'pay', sel('pay', payOpts(w.pay)))}
+    <div class="fld"><label for="f_rate" id="rateL"></label>${numInp('rate', w.rate)}</div>
   </div>`, d => {
     if (!d.name.trim()) return 'Adını yazın.'; if (num(d.rate) <= 0) return 'Məbləği yazın.';
     const obj = { id: w.id || uid(), name: d.name.trim(), role: d.role.trim(), phone: d.phone.trim(), pay: d.pay, rate: num(d.rate) };
     if (w.id) Object.assign(worker(w.id), obj); else DB.workers.push(obj);
-  });
+  }, { onInput: f => { f.querySelector('#rateL').textContent = wp(fv(f, 'pay')).r; } });
 }
 A.newWorker = () => workerForm();
 A.edit_worker = ds => workerForm(Object.assign({}, worker(ds.id)));
@@ -2027,27 +2041,39 @@ A.del_worker = ds => {
 };
 function accrualForm(a, preWorker) {
   if (!DB.workers.length) return openModal('Əvvəl işçi lazımdır', '<p style="margin:0">Əvvəlcə <b>İşçilər</b> bölməsində işçi əlavə edin.</p>', null);
-  a = a || { date: todayStr(), workerId: preWorker || '', days: 1, module: 'taxil' };
-  openModal(a.id ? 'Qeydi dəyiş' : 'İş günü / maaş yaz', `<div class="form">
-    ${F('İşçi', 'workerId', sel('workerId', opts(DB.workers.map(w => ({ v: w.id, t: w.name + (w.pay === 'gunluk' ? ' (gündəlik)' : ' (aylıq)') })), a.workerId, '— seçin —')))}
+  const w0 = worker(a ? a.workerId : preWorker), isNew = !a;
+  a = a || { date: todayStr(), workerId: preWorker || '', pay: w0 ? w0.pay : 'gunluk', rate: w0 ? w0.rate : '', module: 'taxil' };
+  // köhnə qeydlərdə ödəniş növü və qiymət yazılmayıb: işçinin kartından və məbləğdən tapılır
+  const pay0 = a.pay || (w0 && w0.pay === 'ayliq' ? 'ayliq' : 'gunluk'), q0 = isNew ? (pay0 === 'gunluk' ? 1 : '') : accQty(a);
+  const rate0 = a.rate || (pay0 !== 'ayliq' && q0 ? Math.round(num(a.amount) / q0 * 1e4) / 1e4 : a.amount) || '';
+  openModal(a.id ? 'Qeydi dəyiş' : 'İşçinin işi / maaşı', `<div class="form">
+    ${F('İşçi', 'workerId', sel('workerId', opts(DB.workers.map(w => ({ v: w.id, t: `${w.name} (${wp(w.pay).t.toLocaleLowerCase('az')})` })), a.workerId, '— seçin —')))}
     ${F('Tarix', 'date', inp('date', a.date, 'date'))}
-    ${F('Gün sayı', 'days', numInp('days', a.days))}
-    ${F('Məbləğ, ₼', 'amount', numInp('amount', a.amount), '', 'Gündəlik işçidə gün × qiymət avtomatik hesablanır, dəyişə bilərsiniz')}
+    ${F('Ödəniş növü', 'pay', sel('pay', payOpts(pay0)))}
     ${F('Sahə', 'fieldId', sel('fieldId', fieldOpts(a.fieldId)))}
+    <div class="fld"><label for="f_qty" id="qtyL"></label>${numInp('qty', q0)}</div>
+    <div class="fld"><label for="f_rate" id="rateL"></label>${numInp('rate', rate0)}</div>
+    ${F('Hesablanan məbləğ, ₼', 'amount', numInp('amount', a.amount), '', '<span id="amtH"></span>')}
     ${F('Bölmə', 'module', sel('module', modOpts(a.module, ['taxil', 'ferma', 'findiq', 'derman'])))}
     ${F('Qeyd', 'note', inp('note', a.note), 'full')}
   </div>`, d => {
-    if (!d.workerId) return 'İşçini seçin.'; if (num(d.amount) <= 0) return 'Məbləği yazın.';
-    const obj = { id: a.id || uid(), workerId: d.workerId, date: d.date || todayStr(), days: num(d.days), amount: num(d.amount), fieldId: d.fieldId, module: d.module, note: d.note.trim() };
+    if (!d.workerId) return 'İşçini seçin.';
+    if (!['gunluk', 'ayliq'].includes(d.pay) && num(d.qty) <= 0) return wp(d.pay).q + '? Yazın.';
+    if (num(d.amount) <= 0) return 'Məbləği yazın.';
+    const obj = { id: a.id || uid(), workerId: d.workerId, date: d.date || todayStr(), pay: d.pay, qty: num(d.qty), rate: num(d.rate), days: ['gunluk', 'ayliq'].includes(d.pay) ? num(d.qty) : 0, amount: r2(num(d.amount)), fieldId: d.fieldId, module: d.module, note: d.note.trim() };
     if (a.id) Object.assign(byId('accruals', a.id), obj); else DB.accruals.push(obj);
-  }, { onInput: form => {
-    if (form.dataset.manual === '1') return;
-    const w = worker(fv(form, 'workerId')); if (!w) return;
-    form.querySelector('[name=amount]').value = w.pay === 'gunluk' ? r2(num(fv(form, 'days')) * num(w.rate)) : w.rate;
-  } });
-  const amt = MODAL.form.querySelector('[name=amount]');
-  amt.addEventListener('input', () => { MODAL.form.dataset.manual = '1'; });
-  if (a.id) { MODAL.form.dataset.manual = '1'; amt.value = a.amount; }
+  });
+  const form = MODAL.form, el = n => form.querySelector(`[name=${n}]`), set = (n, v) => { el(n).value = v === '' ? '' : String(v).replace('.', ','); };
+  const labels = () => { const x = wp(el('pay').value); form.querySelector('#qtyL').textContent = x.q; form.querySelector('#rateL').textContent = x.r; form.querySelector('#amtH').textContent = el('pay').value === 'ayliq' ? 'Aylıq maaş, dəyişə bilərsiniz' : `${x.u} × qiymət, özü hesablanır, dəyişə bilərsiniz`; };
+  const calc = () => { const r = num(el('rate').value), v = el('pay').value === 'ayliq' ? r : r2(num(el('qty').value) * r); set('amount', v > 0 ? v : ''); };
+  const payCh = () => { labels(); set('qty', el('pay').value === 'gunluk' ? 1 : ''); const w = worker(el('workerId').value); set('rate', w && w.pay === el('pay').value ? w.rate : ''); fieldHa(); calc(); };
+  // hektara görə işdə sahə seçiləndə onun hektarı özü yazılır
+  const fieldHa = () => { const f = field(el('fieldId').value); if (f && num(f.ha) && el('pay').value === 'hektar' && !num(el('qty').value)) set('qty', num(f.ha)); };
+  el('workerId').addEventListener('change', () => { const w = worker(el('workerId').value); if (w) { el('pay').value = WPAY[w.pay] ? w.pay : 'gunluk'; payCh(); } });
+  el('pay').addEventListener('change', payCh);
+  el('fieldId').addEventListener('change', () => { if (el('pay').value === 'hektar' && !num(el('qty').value)) { fieldHa(); calc(); } });
+  ['qty', 'rate'].forEach(n => el(n).addEventListener('input', calc));
+  labels(); if (isNew) calc();
 }
 A.newAccrual = ds => accrualForm(null, ds && ds.worker);
 A.edit_accrual = ds => accrualForm(Object.assign({}, byId('accruals', ds.id)));
