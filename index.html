@@ -1022,7 +1022,7 @@ function defaults() {
       season: ''
     },
     fields: [], items: [], moves: [], harvests: [], sales: [], spays: [], incomes: [],
-    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: []
+    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: []
   };
 }
 function seedItems(d) {
@@ -1059,7 +1059,7 @@ const itemUnit = id => { const i = item(id); return i ? i.unit : ''; };
 
 /* ---------- hesablamalar ---------- */
 function inRange(date, R) { if (!R) return true; if (R.from && date < R.from) return false; if (R.to && date > R.to) return false; return true; }
-function stockQty(itemId) { return r2(DB.moves.filter(m => m.itemId === itemId).reduce((s, m) => s + num(m.qty), 0)); }
+function stockQty(itemId, storeId) { return r2(DB.moves.filter(m => m.itemId === itemId && (!storeId || stId(m) === storeId)).reduce((s, m) => s + num(m.qty), 0)); }
 
 function costLines(R) {
   const L = [];
@@ -1464,17 +1464,106 @@ function pageField() {
         ${Object.keys(byCat).length ? `<div class="tw"><table><tbody>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n"><b>${fmt(v)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Cəmi</td><td class="n">${fmt(s.cost)}</td></tr></tfoot></table></div>` : '<div class="empty">Xərc yoxdur</div>'}
       </div>
       <div class="card"><div class="card-h"><h3>Yığım</h3><button type="button" class="btn sm no-print" data-a="newHarvest" data-field="${f.id}">+ Yığım</button></div>
-        ${hv.length ? `<div class="tw"><table><tbody>${hv.map(h => `<tr><td>${fmtD(h.date)}</td><td>${esc(itemName(h.itemId))}</td><td class="n"><b>${fmtQ(h.qty, itemUnit(h.itemId))}</b></td><td>${h.dest === 'anbar' ? '<span class="tag">Anbara</span>' : '<span class="tag own">Sahədə</span>'}</td>${rowActs('harvest', h.id)}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Yığım yazılmayıb</div>'}
+        ${hv.length ? `<div class="tw"><table><tbody>${hv.map(h => `<tr><td>${fmtD(h.date)}</td><td>${esc(itemName(h.itemId))}</td><td class="n"><b>${fmtQ(h.qty, itemUnit(h.itemId))}</b></td><td>${h.dest === 'anbar' ? `<span class="tag">${esc(harvestTo(h))}</span>` : '<span class="tag own">Sahədə</span>'}</td>${rowActs('harvest', h.id)}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Yığım yazılmayıb</div>'}
       </div>
     </div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Bütün xərc qeydləri</h3></div>
       ${costs.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Kateqoriya</th><th>Mənbə</th><th>Qeyd</th><th class="n">Məbləğ</th></tr></thead><tbody>${costs.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(l.src)}</td><td>${esc(l.note)}</td><td class="n">${fmt(l.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>'}
     </div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Satışlar</h3><button type="button" class="btn sm no-print" data-a="newSale" data-field="${f.id}">+ Satış</button></div>
-      ${sales.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Məhsul</th><th>Haradan</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəmi</th></tr></thead><tbody>${sales.map(x => `<tr><td>${fmtD(x.date)}</td><td>${esc(itemName(x.itemId))}</td><td>${x.from === 'anbar' ? 'Anbardan' : 'Sahədən'}</td><td class="n">${fmtQ(x.qty, itemUnit(x.itemId))}</td><td class="n">${fmt(x.price)}</td><td class="n"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Satış yoxdur</div>'}
+      ${sales.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Məhsul</th><th>Haradan</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəmi</th></tr></thead><tbody>${sales.map(x => `<tr><td>${fmtD(x.date)}</td><td>${esc(itemName(x.itemId))}</td><td>${esc(saleFrom(x))}</td><td class="n">${fmtQ(x.qty, itemUnit(x.itemId))}</td><td class="n">${fmt(x.price)}</td><td class="n"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Satış yoxdur</div>'}
     </div>`;
   return { title: esc(f.name), navId: 'fields', sub: `${esc(f.crop ? itemName(f.crop) : '')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}`, body,
     actions: `<button type="button" class="btn" data-a="go" data-p="fields">← Sahələr</button>${hasGeo(f) ? `<button type="button" class="btn" data-a="go" data-p="map" data-id="${f.id}">Xəritədə göstər</button>` : `<button type="button" class="btn" data-a="mapStart" data-id="${f.id}">Xəritədə çək</button>`}<button type="button" class="btn" data-a="print">PDF / Çap</button>` };
+}
+
+/* ---------- 🏬 Anbarlar və pul yerləri ---------- */
+// Köhnə qeydlərdə storeId yoxdur: onlar "Əsas anbar" (st_main) sayılır. Standart adlar yalnız dəyişəndə bazaya yazılır.
+const MAIN_ST = 'st_main';
+const DEF_STORES = [{ id: MAIN_ST, name: 'Əsas anbar' }], DEF_CASH = [{ id: 'c_kassa', name: 'Kassa (nağd)' }, { id: 'c_bank', name: 'Bank hesabı' }];
+const withDefs = (defs, arr) => [...defs.map(d => arr.find(x => x.id === d.id) || d), ...arr.filter(x => !defs.some(d => d.id === x.id))];
+const stId = x => (x && x.storeId) || MAIN_ST;
+const storeUsed = id => DB.moves.some(m => stId(m) === id);
+const cashUsed = id => DB.sales.some(s => s.cashId === id) || DB.spays.some(p => p.cashId === id);
+const allStores = () => withDefs(DEF_STORES, DB.stores), allCash = () => withDefs(DEF_CASH, DB.cash);
+function stores() { const l = allStores().filter(s => !s.hidden || storeUsed(s.id)); return l.length ? l : [allStores()[0]]; }
+const cashList = () => allCash().filter(c => !c.hidden || cashUsed(c.id));
+const storeName = id => (allStores().find(s => s.id === (id || MAIN_ST)) || { name: 'Silinmiş anbar' }).name;
+const cashName = id => id ? (allCash().find(c => c.id === id) || { name: '—' }).name : 'Yazılmayıb';
+const saleFrom = s => s.from === 'anbar' ? storeName(s.storeId) : 'Sahədən';
+const harvestTo = h => h.dest === 'anbar' ? storeName(h.storeId) : '';
+const itemStores = id => stores().map(s => ({ s, q: stockQty(id, s.id) })).filter(x => Math.abs(x.q) > 0.0001);
+const storeSplit = i => stores().length > 1 ? itemStores(i.id).map(x => `${esc(x.s.name)}: ${fmtQ(x.q, i.unit)}`).join(' · ') : '';
+
+// siyahıdan seç və ya yerindəcə yeni ad yaz
+const NEW_ID = '__new';
+function placePicker(kind, label, name, list, selId, o) {
+  o = o || {};
+  const t = kind === 'store' ? ['➕ Yeni anbar aç…', 'Yeni anbarın adı', 'Məs: Ortaq anbar'] : ['➕ Yeni ad yaz…', 'Yeni pul yerinin adı', 'Məs: Kassa 2, filankəsdə'];
+  const L = [...list.map(x => ({ v: x.id, t: x.name })), ...(o.extra || []), ...(o.noNew ? [] : [{ v: NEW_ID, t: t[0] }])];
+  return F(label, name, sel(name, opts(L, selId, o.empty === undefined ? '— seçin —' : o.empty)), o.cls || '', o.hint) + (o.noNew ? '' : `<div id="${name}New" class="${o.cls || ''} hidden">${F(t[1], name + 'Nm', inp(name + 'Nm', '', 'text', `placeholder="${t[2]}" autocomplete="off"`))}</div>`);
+}
+const placeSync = (form, name) => show(form, name + 'New', fv(form, name) === NEW_ID);
+function checkPlace(d, name, kind) {
+  if (d[name] !== NEW_ID) return '';
+  const n = String(d[name + 'Nm'] || '').trim(); if (!n) return kind === 'store' ? 'Yeni anbarın adını yazın.' : 'Pulun hara getdiyini yazın.';
+  return (kind === 'store' ? stores() : cashList()).some(x => normName(x.name) === normName(n)) ? `“${n}” adı artıq var, siyahıdan seçin.` : '';
+}
+function takePlace(d, name, kind) {
+  if (d[name] !== NEW_ID) return d[name] || '';
+  const x = { id: uid(), name: String(d[name + 'Nm']).trim().replace(/\s+/g, ' ') }; DB[kind === 'store' ? 'stores' : 'cash'].push(x); return x.id;
+}
+const defStore = () => { const l = stores(); return l.length === 1 ? l[0].id : ''; };
+const cashFor = pay => { const id = pay === 'kocurme' ? 'c_bank' : 'c_kassa'; return cashList().some(c => c.id === id) ? id : ''; };
+// seçim siyahısında hər anbarın yanında həmin malın qalığını göstərir
+function storeQtyLabels(form, name, itemId, add) {
+  form.querySelectorAll(`[name="${name}"] option`).forEach(o => { const s = stores().find(x => x.id === o.value); if (s) o.textContent = s.name + (itemId ? ` — ${fmtQ(stockQty(itemId, s.id) + (add ? add(s.id) : 0), ulabel(itemUnit(itemId)))}` : ''); });
+}
+function placeForm(kind, x) {
+  const st = kind === 'store', key = st ? 'stores' : 'cash'; x = x || { name: '' };
+  openModal(x.id ? 'Adı dəyiş' : st ? 'Yeni anbar' : 'Yeni pul yeri', `<div class="form">${F(st ? 'Anbarın adı' : 'Adı', 'name', inp('name', x.name, 'text', `placeholder="${st ? 'İstədiyiniz ad. Məs: Ortaq anbar' : 'Məs: Kassa 2, bank kartı, filankəsdə'}" autocomplete="off"`), 'full')}
+    ${st ? F('Qeyd', 'note', inp('note', x.note, 'text', 'placeholder="Məs: yeri, sahibi, telefonu"'), 'full') : ''}</div>`, d => {
+    const n = d.name.trim().replace(/\s+/g, ' '); if (!n) return 'Adı yazın.';
+    if ((st ? stores() : cashList()).some(y => y.id !== x.id && normName(y.name) === normName(n))) return 'Bu ad artıq var.';
+    const obj = st ? { name: n, note: d.note.trim() } : { name: n }, cur = x.id && DB[key].find(y => y.id === x.id);
+    if (cur) Object.assign(cur, obj); else DB[key].push(Object.assign({ id: x.id || uid() }, obj));
+  });
+}
+function hidePlace(key, id) { const cur = DB[key].find(x => x.id === id), def = [...DEF_STORES, ...DEF_CASH].find(x => x.id === id); if (def) { if (cur) cur.hidden = true; else DB[key].push(Object.assign({}, def, { hidden: true })); } else DB[key] = DB[key].filter(x => x.id !== id); }
+A.newStore = () => placeForm('store');
+A.edit_store = ds => placeForm('store', Object.assign({}, stores().find(s => s.id === ds.id)));
+A.del_store = ds => {
+  if (storeUsed(ds.id)) return openModal('Silmək olmur', '<p style="margin:0;line-height:1.5">Bu anbarda giriş və ya çıxış qeydləri var. Silinsə, hesablar pozular. Lazım deyilsə, adını dəyişə bilərsiniz.</p>', null);
+  if (stores().length < 2) return openModal('Silmək olmur', '<p style="margin:0">Ən azı bir anbar qalmalıdır. Adını dəyişə bilərsiniz.</p>', null);
+  confirmBox(`<b>${esc(storeName(ds.id))}</b> silinsin?`, () => { hidePlace('stores', ds.id); if (VIEW.p.store === ds.id) VIEW.p.store = ''; });
+};
+A.newCash = () => placeForm('cash');
+A.edit_cash = ds => placeForm('cash', Object.assign({}, cashList().find(s => s.id === ds.id)));
+A.del_cash = ds => cashUsed(ds.id) ? openModal('Silmək olmur', '<p style="margin:0">Bu ada pul yazılıb. Adını dəyişə bilərsiniz.</p>', null)
+  : confirmBox(`<b>${esc(cashName(ds.id))}</b> silinsin?`, () => hidePlace('cash', ds.id));
+// anbardan anbara
+A.moveStock = ds => {
+  if (stores().length < 2) return openModal('İkinci anbar lazımdır', '<p style="margin:0">Əvvəlcə <b>+ Anbar aç</b> ilə başqa anbar da yaradın.</p>', null);
+  openModal('Anbardan anbara', `<div class="form">${F('Tarix', 'date', inp('date', todayStr(), 'date'))}${F('Mal', 'itemId', sel('itemId', itemOpts('', null, '— seçin —')))}
+    ${placePicker('store', 'Hansı anbardan', 'storeId', stores(), (ds && ds.store) || '', { noNew: true })}${placePicker('store', 'Hansı anbara', 'toId', stores(), '', { noNew: true })}
+    ${F('Miqdar', 'qty', qtyBox('qty', ''))}${F('Qeyd', 'note', inp('note', ''))}</div>`, d => {
+    if (!d.itemId) return 'Malı seçin.'; if (!d.storeId || !d.toId) return 'Hər iki anbarı seçin.'; if (d.storeId === d.toId) return 'Eyni anbar seçilib.'; if (num(d.qty) <= 0) return 'Miqdarı yazın.';
+    const a = stockQty(d.itemId, d.storeId); if (num(d.qty) > a + 0.0001) return `“${storeName(d.storeId)}” anbarında bu qədər yoxdur. Qalıq: ${fmtQ(a, itemUnit(d.itemId))}`;
+    const ref = uid(), date = d.date || todayStr(), n = d.note.trim() ? ' · ' + d.note.trim() : '';
+    DB.moves.push({ id: uid(), date, itemId: d.itemId, qty: -num(d.qty), type: 'trans', ref, storeId: d.storeId, note: '→ ' + storeName(d.toId) + n }, { id: uid(), date, itemId: d.itemId, qty: num(d.qty), type: 'trans', ref, storeId: d.toId, note: '← ' + storeName(d.storeId) + n });
+  }, { onInput: f => storeQtyLabels(f, 'storeId', fv(f, 'itemId')) });
+};
+// satışlardan alınan pul hansı yerdədir
+function cashSplit(list) {
+  const m = {}, add = (id, a) => { if (a) m[id || ''] = r2((m[id || ''] || 0) + a); };
+  list.forEach(s => s.pay === 'nisye' ? DB.spays.filter(p => p.saleId === s.id).forEach(p => add(p.cashId, num(p.amount))) : add(s.cashId, num(s.total)));
+  return m;
+}
+const saleCash = s => Object.keys(cashSplit([s])).map(cashName).join(', ') || '—';
+function cashCard(list, label) {
+  const m = cashSplit(list), rows = [...cashList().map(c => c.id), ...(m[''] ? [''] : [])];
+  return `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Pul hara getdi · ${esc(label)}</h3><button type="button" class="btn sm no-print" data-a="newCash">+ Pul yeri</button></div><div class="tw"><table><tbody>
+    ${rows.map(id => `<tr><td><b>${esc(cashName(id))}</b></td><td class="n pos"><b>${fmt(m[id] || 0)}</b></td>${id ? rowActs('cash', id) : '<td></td>'}</tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------- Məhsul yığımı ---------- */
@@ -1484,59 +1573,67 @@ function pageHarvest() {
     title: 'Məhsul yığımı', sub: 'Sahədən götürülən məhsul',
     actions: `<button type="button" class="btn pri" data-a="newHarvest">+ Yığım yaz</button>`,
     body: `<div class="card">${hv.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Sahə</th><th>Məhsul</th><th class="n">Miqdar</th><th>Hara getdi</th><th>Qeyd</th><th></th></tr></thead><tbody>
-      ${hv.map(h => `<tr><td>${fmtD(h.date)}</td><td>${esc(fieldName(h.fieldId))}</td><td>${esc(itemName(h.itemId))}</td><td class="n"><b>${fmtQ(h.qty, itemUnit(h.itemId))}</b></td><td>${h.dest === 'anbar' ? '<span class="tag">Anbara</span>' : '<span class="tag own">Sahədə satış üçün</span>'}</td><td>${esc(h.note)}</td>${rowActs('harvest', h.id)}</tr>`).join('')}
+      ${hv.map(h => `<tr><td>${fmtD(h.date)}</td><td>${esc(fieldName(h.fieldId))}</td><td>${esc(itemName(h.itemId))}</td><td class="n"><b>${fmtQ(h.qty, itemUnit(h.itemId))}</b></td><td>${h.dest === 'anbar' ? `<span class="tag">${esc(harvestTo(h))}</span>` : '<span class="tag own">Sahədə satış üçün</span>'}</td><td>${esc(h.note)}</td>${rowActs('harvest', h.id)}</tr>`).join('')}
       </tbody></table></div>` : `<div class="empty">Yığım yazılmayıb. Məhsulu yığanda <b>+ Yığım yaz</b> basın. Anbara göndərilən məhsul anbar qalığına avtomatik əlavə olunur.</div>`}</div>`
   };
 }
 function harvestForm(h, preField) {
   if (!DB.fields.length) return openModal('Əvvəl sahə lazımdır', '<p style="margin:0">Yığım yazmaq üçün əvvəlcə <b>Sahələr</b> bölməsində sahə əlavə edin.</p>', null);
-  h = h || { date: todayStr(), fieldId: preField || '', dest: 'anbar' };
+  h = h || { date: todayStr(), fieldId: preField || '', dest: 'anbar', storeId: defStore() };
   const f0 = field(h.fieldId);
   openModal(h.id ? 'Yığımı dəyiş' : 'Məhsul yığımı', `<div class="form">
     ${F('Tarix', 'date', inp('date', h.date, 'date'))}
     ${F('Sahə', 'fieldId', sel('fieldId', fieldOpts(h.fieldId, '— seçin —')))}
     ${F('Məhsul', 'itemId', sel('itemId', itemOpts(h.itemId || (f0 && f0.crop), i => i.module === 'taxil' || i.module === 'findiq', '— seçin —')))}
     ${F('Miqdar', 'qty', qtyBox('qty', h.qty))}
-    ${F('Hara getdi', 'dest', sel('dest', opts([{ v: 'anbar', t: 'Anbara (qalığa əlavə olunur)' }, { v: 'sahe', t: 'Sahədə qaldı / sahədən satılacaq' }], h.dest)), 'full')}
+    ${placePicker('store', 'Hara getdi (hansı anbara)', 'storeId', stores(), h.dest === 'sahe' ? 'sahe' : h.id ? stId(h) : h.storeId, { cls: 'full', empty: '— anbarı seçin —', extra: [{ v: 'sahe', t: '🌾 Sahədə qaldı / sahədən satılacaq' }], hint: 'Məhsul seçilən anbarın qalığına özü əlavə olunur' })}
     ${F('Qeyd', 'note', inp('note', h.note), 'full')}
   </div>`, d => {
     if (!d.fieldId) return 'Sahəni seçin.'; if (!d.itemId) return 'Məhsulu seçin.'; if (num(d.qty) <= 0) return 'Miqdarı yazın.';
+    if (!d.storeId) return 'Məhsulun hansı anbara getdiyini seçin.'; const pe = checkPlace(d, 'storeId', 'store'); if (pe) return pe;
+    d.dest = d.storeId === 'sahe' ? 'sahe' : 'anbar';
     if (h.id && h.dest === 'anbar') {
-      const after = stockQty(h.itemId) - num(h.qty) + (d.dest === 'anbar' && d.itemId === h.itemId ? num(d.qty) : 0);
-      if (after < -0.0001) return 'Bu məhsulun bir hissəsi artıq anbardan satılıb, qalıq mənfi olardı.';
+      const after = stockQty(h.itemId, stId(h)) - num(h.qty) + (d.dest === 'anbar' && d.storeId === stId(h) && d.itemId === h.itemId ? num(d.qty) : 0);
+      if (after < -0.0001) return `Bu məhsulun bir hissəsi “${storeName(h.storeId)}” anbarından artıq çıxıb, qalıq mənfi olardı.`;
     }
-    const id = h.id || uid(); removeHarvest(id);
-    DB.harvests.push({ id, date: d.date || todayStr(), fieldId: d.fieldId, itemId: d.itemId, qty: num(d.qty), dest: d.dest, note: d.note.trim() });
-    if (d.dest === 'anbar') DB.moves.push({ id: uid(), date: d.date || todayStr(), itemId: d.itemId, qty: num(d.qty), type: 'harvest', ref: id, fieldId: d.fieldId, note: 'Yığım: ' + fieldName(d.fieldId) });
-  });
+    const id = h.id || uid(), storeId = d.dest === 'anbar' ? takePlace(d, 'storeId', 'store') : ''; removeHarvest(id);
+    DB.harvests.push({ id, date: d.date || todayStr(), fieldId: d.fieldId, itemId: d.itemId, qty: num(d.qty), dest: d.dest, storeId, note: d.note.trim() });
+    if (d.dest === 'anbar') DB.moves.push({ id: uid(), date: d.date || todayStr(), itemId: d.itemId, qty: num(d.qty), type: 'harvest', ref: id, storeId, fieldId: d.fieldId, note: 'Yığım: ' + fieldName(d.fieldId) });
+  }, { onInput: form => placeSync(form, 'storeId') });
 }
 function removeHarvest(id) { DB.harvests = DB.harvests.filter(x => x.id !== id); DB.moves = DB.moves.filter(m => m.ref !== id); }
 A.newHarvest = ds => harvestForm(null, ds && ds.field);
 A.edit_harvest = ds => harvestForm(Object.assign({}, byId('harvests', ds.id)));
 A.del_harvest = ds => {
   const h = byId('harvests', ds.id);
-  if (h.dest === 'anbar' && stockQty(h.itemId) - num(h.qty) < -0.0001) return openModal('Silmək olmur', '<p style="margin:0">Bu yığımın məhsulu artıq anbardan satılıb. Əvvəl həmin satışı silin.</p>', null);
+  if (h.dest === 'anbar' && stockQty(h.itemId, stId(h)) - num(h.qty) < -0.0001) return openModal('Silmək olmur', '<p style="margin:0">Bu yığımın məhsulu artıq anbardan satılıb. Əvvəl həmin satışı silin.</p>', null);
   confirmBox('Bu yığım qeydi silinsin? Anbara gedibsə, qalıqdan da çıxılacaq.', () => removeHarvest(ds.id));
 };
 
 /* ---------- Anbar ---------- */
 function pageStock() {
-  const flt = VIEW.p.item || '';
+  const st = stores().some(x => x.id === VIEW.p.store) ? VIEW.p.store : '', flt = VIEW.p.item || '';
   const rows = DB.items.map(i => {
-    const q = stockQty(i.id); const low = num(i.low) > 0 && q <= num(i.low);
-    return `<tr><td><b>${esc(i.name)}</b>${low ? ' <span class="tag debt">Az qalıb</span>' : ''}</td><td>${modName(i.module)}</td><td class="n"><b>${fmtQ(q, i.unit)}</b></td><td class="n">${num(i.low) ? fmtQ(i.low, i.unit) : '—'}</td>
-      <td class="acts no-print"><button type="button" class="btn sm" data-a="go" data-p="stock" data-item="${i.id}">Hərəkətlər</button> <button type="button" class="icon-btn" data-a="edit_item" data-id="${i.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_item" data-id="${i.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
+    const q = stockQty(i.id, st); const low = num(i.low) > 0 && stockQty(i.id) <= num(i.low); const sp = st ? '' : storeSplit(i);
+    if (st && !q && !DB.moves.some(m => m.itemId === i.id && stId(m) === st)) return '';
+    return `<tr><td><b>${esc(i.name)}</b>${low ? ' <span class="tag debt">Az qalıb</span>' : ''}${sp ? `<div style="font-size:13px;color:var(--muted);margin-top:3px;white-space:normal">${sp}</div>` : ''}</td><td>${modName(i.module)}</td><td class="n"><b>${fmtQ(q, i.unit)}</b></td><td class="n">${num(i.low) ? fmtQ(i.low, i.unit) : '—'}</td>
+      <td class="acts no-print"><button type="button" class="btn sm" data-a="go" data-p="stock" data-store="${st}" data-item="${i.id}">Hərəkətlər</button> <button type="button" class="icon-btn" data-a="edit_item" data-id="${i.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_item" data-id="${i.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
   }).join('');
-  const TYPES = { harvest: 'Yığım', in: 'Giriş', out: 'Çıxış', sale: 'Satış' };
-  const mv = DB.moves.filter(m => !flt || m.itemId === flt).sort((a, b) => b.date.localeCompare(a.date)).slice(0, flt ? 1000 : 50);
+  const TYPES = { harvest: 'Yığım', in: 'Giriş', out: 'Çıxış', sale: 'Satış', trans: 'Köçürmə' };
+  const mv = DB.moves.filter(m => (!flt || m.itemId === flt) && (!st || stId(m) === st)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, flt || st ? 1000 : 50);
+  const cards = stores().map(x => { const its = DB.items.map(i => ({ i, q: stockQty(i.id, x.id) })).filter(y => Math.abs(y.q) > 0.0001);
+    return `<div class="card"${x.id === st ? ' style="border:2px solid var(--green)"' : ''}><div class="card-h"><div><h3>${esc(x.name)}</h3>${x.note ? `<div style="font-size:13.5px;color:var(--muted)">${esc(x.note)}</div>` : ''}</div>
+      <div class="row no-print"><button type="button" class="btn sm" data-a="go" data-p="stock" data-store="${x.id === st ? '' : x.id}">${x.id === st ? 'Hamısı' : 'Aç'}</button><button type="button" class="icon-btn" data-a="edit_store" data-id="${x.id}" aria-label="Adını dəyiş">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_store" data-id="${x.id}" aria-label="Sil">${ICON.del}</button></div></div>
+      <div class="pad">${its.length ? its.map(y => `<div class="kv"><span>${esc(y.i.name)}</span><b>${fmtQ(y.q, y.i.unit)}</b></div>`).join('') : '<span style="color:var(--muted)">Boşdur</span>'}</div></div>`; }).join('');
   return {
-    title: 'Anbar', sub: 'Qalıq və hərəkətlər',
-    actions: `<button type="button" class="btn" data-a="newItem">+ Mal / məhsul</button><button type="button" class="btn" data-a="stockOut">↑ Çıxış</button><button type="button" class="btn pri" data-a="stockIn">↓ Giriş</button>`,
-    body: `<div class="card"><div class="tw"><table><thead><tr><th>Mal</th><th>Bölmə</th><th class="n">Qalıq</th><th class="n">Xəbərdarlıq həddi</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">Mal yoxdur</td></tr>'}</tbody></table></div></div>
-    <div class="card" style="margin-top:16px"><div class="card-h"><h3>${flt ? 'Hərəkətlər: ' + esc(itemName(flt)) : 'Son hərəkətlər'}</h3>${flt ? `<button type="button" class="btn sm" data-a="go" data-p="stock">Hamısını göstər</button>` : ''}</div>
-      ${mv.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Mal</th><th>Növ</th><th>Qeyd</th><th class="n">Miqdar</th><th></th></tr></thead><tbody>
-      ${mv.map(m => `<tr><td>${fmtD(m.date)}</td><td>${esc(itemName(m.itemId))}</td><td>${TYPES[m.type] || m.type}</td><td>${esc(m.note)}</td><td class="n ${num(m.qty) >= 0 ? 'pos' : 'neg'}"><b>${num(m.qty) >= 0 ? '+' : ''}${fmtQ(m.qty, itemUnit(m.itemId))}</b></td>
-        ${m.type === 'in' || m.type === 'out' ? rowActs('move', m.id, true) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">öz bölməsindən</td>'}</tr>`).join('')}
+    title: st ? esc(storeName(st)) : 'Anbar', sub: st ? 'Bu anbarın qalığı və hərəkətləri' : 'Anbarlar, qalıq və hərəkətlər',
+    actions: `<button type="button" class="btn" data-a="newItem">+ Mal / məhsul</button>${stores().length > 1 ? `<button type="button" class="btn" data-a="moveStock" data-store="${st}">⇄ Anbardan anbara</button>` : ''}<button type="button" class="btn" data-a="stockOut" data-store="${st}">↑ Çıxış</button><button type="button" class="btn" data-a="stockIn" data-store="${st}">↓ Giriş</button><button type="button" class="btn pri" data-a="newStore">+ Anbar aç</button>`,
+    body: `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));margin-bottom:16px">${cards}</div>
+    <div class="card"><div class="card-h"><h3>${st ? 'Qalıq: ' + esc(storeName(st)) : 'Bütün anbarların cəmi'}</h3></div><div class="tw"><table><thead><tr><th>Mal</th><th>Bölmə</th><th class="n">Qalıq</th><th class="n">Xəbərdarlıq həddi</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="empty">${st ? 'Bu anbar boşdur' : 'Mal yoxdur'}</td></tr>`}</tbody></table></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>${flt ? 'Hərəkətlər: ' + esc(itemName(flt)) : 'Son hərəkətlər'}</h3>${flt ? `<button type="button" class="btn sm" data-a="go" data-p="stock" data-store="${st}">Hamısını göstər</button>` : ''}</div>
+      ${mv.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Mal</th><th>Anbar</th><th>Növ</th><th>Qeyd</th><th class="n">Miqdar</th><th></th></tr></thead><tbody>
+      ${mv.map(m => `<tr><td>${fmtD(m.date)}</td><td>${esc(itemName(m.itemId))}</td><td>${esc(storeName(m.storeId))}</td><td>${TYPES[m.type] || m.type}</td><td>${esc(m.note)}</td><td class="n ${num(m.qty) >= 0 ? 'pos' : 'neg'}"><b>${num(m.qty) >= 0 ? '+' : ''}${fmtQ(m.qty, itemUnit(m.itemId))}</b></td>
+        ${m.type === 'in' || m.type === 'out' || m.type === 'trans' ? rowActs('move', m.id, true) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">öz bölməsindən</td>'}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Hərəkət yoxdur</div>'}</div>`
   };
 }
@@ -1561,11 +1658,12 @@ A.del_item = ds => {
   if (used) return openModal('Silmək olmur', '<p style="margin:0">Bu mal sahələrdə, yığımda, satışda və ya anbar hərəkətlərində istifadə olunub.</p>', null);
   confirmBox(`<b>${esc(itemName(ds.id))}</b> silinsin?`, () => { DB.items = DB.items.filter(x => x.id !== ds.id); });
 };
-function stockInForm(preModule) {
+function stockInForm(preModule, preStore) {
   openModal('Anbara giriş', `<div class="form">
     ${F('Tarix', 'date', inp('date', todayStr(), 'date'))}
     ${F('Mal', 'itemId', sel('itemId', itemOpts('', preModule ? i => i.module === preModule : null, '— seçin —')))}
     ${F('Miqdar', 'qty', qtyBox('qty', ''))}
+    ${placePicker('store', 'Hansı anbara', 'storeId', stores(), preStore || defStore(), { empty: '— anbarı seçin —' })}
     ${F('Ödənilən pul, ₼ (alışdırsa)', 'amount', numInp('amount', ''), '', 'Pul ödənibsə yazın, avtomatik xərc kimi yazılacaq')}
     <div id="costBox" class="full form" style="padding:0">
       ${F('Xərc kateqoriyası', 'cat', sel('cat', catOpts('Mal alışı')))}
@@ -1577,38 +1675,42 @@ function stockInForm(preModule) {
     ${F('Qeyd', 'note', inp('note', ''), 'full')}
   </div>`, d => {
     if (!d.itemId) return 'Malı seçin.'; if (num(d.qty) <= 0) return 'Miqdarı yazın.';
+    if (!d.storeId) return 'Hansı anbara girdiyini seçin.'; const pe = checkPlace(d, 'storeId', 'store'); if (pe) return pe;
     if (num(d.amount) > 0 && d.pay === 'nisye' && !d.personId) return 'Nisyə alışda kimdən alındığını seçin.';
     if (num(d.amount) > 0 && d.pay === 'nisye' && num(d.paidNow) > num(d.amount)) return 'İndi ödənilən hissə məbləğdən çox ola bilməz.';
     const P = num(d.amount) > 0 ? resolvePerson(d) : { id: '', name: '' }; if (typeof P === 'string') return P;
     const id = uid(), it = item(d.itemId);
-    DB.moves.push({ id, date: d.date || todayStr(), itemId: d.itemId, qty: num(d.qty), type: 'in', note: d.note.trim() });
+    DB.moves.push({ id, date: d.date || todayStr(), itemId: d.itemId, qty: num(d.qty), type: 'in', storeId: takePlace(d, 'storeId', 'store'), note: d.note.trim() });
     if (num(d.amount) > 0) DB.expenses.push({ id: uid(), date: d.date || todayStr(), cat: d.cat, amount: num(d.amount), fieldId: d.fieldId, module: it.module === 'material' ? 'taxil' : it.module, note: `${it.name} ${fmtQ(d.qtyIn || d.qty, ulabel(d.qtyUnit || it.unit))} alış${d.note ? ' · ' + d.note.trim() : ''}`, moveRef: id, personId: P.id, pay: d.pay, paidNow: d.pay === 'nisye' ? num(d.paidNow) : 0 });
     if (num(d.amount) > 0 && d.pay === 'nisye' && num(d.paidNow) > 0) DB.ppays.push({ id: uid(), expId: DB.expenses[DB.expenses.length - 1].id, date: d.date || todayStr(), amount: num(d.paidNow), initial: true });
-  }, { onInput: form => { show(form, 'costBox', num(fv(form, 'amount')) > 0); show(form, 'paidBox', fv(form, 'pay') === 'nisye'); show(form, 'newPBox', fv(form, 'personId') === '__new'); } });
+  }, { onInput: form => { placeSync(form, 'storeId'); show(form, 'costBox', num(fv(form, 'amount')) > 0); show(form, 'paidBox', fv(form, 'pay') === 'nisye'); show(form, 'newPBox', fv(form, 'personId') === '__new'); } });
 }
-function stockOutForm(preModule) {
+function stockOutForm(preModule, preStore) {
   openModal('Anbardan çıxış', `<div class="form">
     ${F('Tarix', 'date', inp('date', todayStr(), 'date'))}
     ${F('Mal', 'itemId', sel('itemId', itemOpts('', preModule ? i => i.module === preModule : null, '— seçin —')))}
     ${F('Miqdar', 'qty', qtyBox('qty', ''))}
+    ${placePicker('store', 'Hansı anbardan', 'storeId', stores(), preStore || defStore(), { noNew: true, empty: '— anbarı seçin —' })}
     ${F('Səbəb', 'reason', sel('reason', opts(['İstifadə', 'İtki / xarab olub', 'Digər'].map(x => ({ v: x, t: x })), 'İstifadə')))}
     ${F('Hansı sahədə istifadə olunub', 'fieldId', sel('fieldId', fieldOpts('', '— yoxdur —')), 'full')}
     ${F('Qeyd', 'note', inp('note', ''), 'full')}
     <div class="full hint" id="qtyInfo"></div>
   </div><p class="hint" style="margin:10px 0 0">Satış üçün <b>Satış</b> bölməsindən istifadə edin — orada qalıq avtomatik azalır.</p>`, d => {
     if (!d.itemId) return 'Malı seçin.'; if (num(d.qty) <= 0) return 'Miqdarı yazın.';
-    if (num(d.qty) > stockQty(d.itemId) + 0.0001) return `Anbarda bu qədər yoxdur. Qalıq: ${fmtQ(stockQty(d.itemId), itemUnit(d.itemId))}`;
-    DB.moves.push({ id: uid(), date: d.date || todayStr(), itemId: d.itemId, qty: -num(d.qty), type: 'out', fieldId: d.fieldId, note: d.reason + (d.fieldId ? ' · ' + fieldName(d.fieldId) : '') + (d.note ? ' · ' + d.note.trim() : '') });
-  }, { onInput: form => { const id = fv(form, 'itemId'); form.querySelector('#qtyInfo').textContent = id ? `Anbarda var: ${fmtQ(stockQty(id), itemUnit(id))}` : ''; } });
+    if (!d.storeId) return 'Hansı anbardan çıxdığını seçin.';
+    const av = stockQty(d.itemId, d.storeId); if (num(d.qty) > av + 0.0001) return `“${storeName(d.storeId)}” anbarında bu qədər yoxdur. Qalıq: ${fmtQ(av, itemUnit(d.itemId))}`;
+    DB.moves.push({ id: uid(), date: d.date || todayStr(), itemId: d.itemId, qty: -num(d.qty), type: 'out', storeId: d.storeId, fieldId: d.fieldId, note: d.reason + (d.fieldId ? ' · ' + fieldName(d.fieldId) : '') + (d.note ? ' · ' + d.note.trim() : '') });
+  }, { onInput: form => { const id = fv(form, 'itemId'); const st = fv(form, 'storeId'); storeQtyLabels(form, 'storeId', id); form.querySelector('#qtyInfo').textContent = id && st ? `${storeName(st)}: ${fmtQ(stockQty(id, st), itemUnit(id))} var` : ''; } });
 }
-A.stockIn = ds => stockInForm(ds && ds.module);
-A.stockOut = ds => stockOutForm(ds && ds.module);
+A.stockIn = ds => stockInForm(ds && ds.module, ds && ds.store);
+A.stockOut = ds => stockOutForm(ds && ds.module, ds && ds.store);
 A.del_move = ds => {
   const m = byId('moves', ds.id);
-  if (num(m.qty) > 0 && stockQty(m.itemId) - num(m.qty) < -0.0001) return openModal('Silmək olmur', '<p style="margin:0">Bu girişdən sonra mal satılıb və ya çıxarılıb, qalıq mənfi olardı.</p>', null);
+  const pair = m.type === 'trans' ? DB.moves.filter(x => x.ref === m.ref) : [m], inc = pair.find(x => num(x.qty) > 0);
+  if (inc && stockQty(inc.itemId, stId(inc)) - num(inc.qty) < -0.0001) return openModal('Silmək olmur', '<p style="margin:0">Bu girişdən sonra mal satılıb və ya çıxarılıb, qalıq mənfi olardı.</p>', null);
   const linked = DB.expenses.find(e => e.moveRef === m.id);
   confirmBox('Bu anbar hərəkəti silinsin?' + (linked ? ` Bağlı xərc (${fmt(linked.amount)}) də silinəcək.` : ''), () => {
-    DB.moves = DB.moves.filter(x => x.id !== m.id); DB.expenses = DB.expenses.filter(e => e.moveRef !== m.id);
+    DB.moves = DB.moves.filter(x => !pair.some(y => y.id === x.id)); DB.expenses = DB.expenses.filter(e => e.moveRef !== m.id);
   });
 };
 
@@ -1805,7 +1907,7 @@ function filterBar(o) {
 function pageSales(mod) {
   const fmod = mod || VIEW.p.fmod || '', { R, label } = periodOf('month'), q = normName(VIEW.p.q || '');
   const all = DB.sales.filter(s => (!fmod || (item(s.itemId) || {}).module === fmod));
-  let list = all.filter(s => inRange(s.date, R) && (!VIEW.p.fitem || s.itemId === VIEW.p.fitem) && (!VIEW.p.fpay || s.pay === VIEW.p.fpay) && (!q || normName(saleBuyer(s) + ' ' + (s.note || '') + ' ' + itemName(s.itemId)).includes(q)));
+  let list = all.filter(s => inRange(s.date, R) && (!VIEW.p.fitem || s.itemId === VIEW.p.fitem) && (!VIEW.p.fpay || s.pay === VIEW.p.fpay) && (!VIEW.p.fst || (VIEW.p.fst === 'sahe' ? s.from === 'sahe' : s.from === 'anbar' && stId(s) === VIEW.p.fst)) && (!q || normName(saleBuyer(s) + ' ' + (s.note || '') + ' ' + itemName(s.itemId)).includes(q)));
   const srt = VIEW.p.sort || 'dd';
   list.sort((a, b) => srt === 'da' ? a.date.localeCompare(b.date) : srt === 'ad' ? num(b.total) - num(a.total) : srt === 'aa' ? num(a.total) - num(b.total) : srt === 'bu' ? saleBuyer(a).localeCompare(saleBuyer(b), 'az') : b.date.localeCompare(a.date));
   const inc = DB.incomes.filter(i => (!fmod || i.module === fmod) && inRange(i.date, R)).sort((a, b) => b.date.localeCompare(a.date));
@@ -1813,6 +1915,7 @@ function pageSales(mod) {
   const selS = 'height:40px;border-radius:10px;border:1px solid #CFCABB;padding:0 10px;background:#fff';
   const extra = `<select data-change="f:fitem" style="${selS}">${opts(usedItems, VIEW.p.fitem || '', 'Bütün məhsullar')}</select>
     <select data-change="f:fpay" style="${selS}">${opts(Object.entries(PAYTYPES).map(([v, t]) => ({ v, t })), VIEW.p.fpay || '', 'Bütün ödənişlər')}</select>
+    <select data-change="f:fst" style="${selS}">${opts([...stores().map(x => ({ v: x.id, t: x.name })), { v: 'sahe', t: 'Birbaşa sahədən' }], VIEW.p.fst || '', 'Bütün anbarlar və sahə')}</select>
     <select data-change="f:sort" style="${selS}">${opts([{ v: 'dd', t: 'Yeni → köhnə' }, { v: 'da', t: 'Köhnə → yeni' }, { v: 'ad', t: 'Məbləğ: çox → az' }, { v: 'aa', t: 'Məbləğ: az → çox' }, { v: 'bu', t: 'Alıcıya görə' }], srt)}</select>`;
   const modUsed = [...new Set(DB.sales.map(s => (item(s.itemId) || {}).module))];
   // bölgü: bölmə → məhsul
@@ -1830,9 +1933,10 @@ function pageSales(mod) {
       <div class="card pad stat dark"><div class="l">Ümumi məbləğ</div><div class="v">${fmt(total)}</div></div>
       <div class="card pad stat"><div class="l">Alınan pul</div><div class="v pos">${fmt(paid)}</div></div>
       <div class="card pad stat"><div class="l">Nisyə qalığı</div><div class="v neg">${fmt(debt)}</div></div></div>
+    ${cashCard(list, label)}
     ${breakdown}
-    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Satışlar (${list.length})</h3></div>${list.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Məhsul</th><th>Haradan</th><th>Sahə</th><th>Alıcı</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəmi</th><th>Ödəniş</th><th></th></tr></thead><tbody>
-    ${list.map(s => { const debt = saleDebt(s); return `<tr><td>${fmtD(s.date)}</td><td>${esc(itemName(s.itemId))}</td><td>${s.from === 'anbar' ? 'Anbardan' : 'Sahədən'}</td><td>${s.fieldId ? esc(fieldName(s.fieldId)) : '—'}</td><td>${saleBuyer(s) ? `<a href="#" data-a="go" data-p="person" data-id="${s.personId}">${esc(saleBuyer(s))}</a>` : '—'}</td><td class="n">${saleQtyTxt(s)}</td><td class="n">${salePriceTxt(s)}</td><td class="n"><b>${fmt(s.total)}</b></td><td>${s.pay === 'nisye' ? (debt > 0 ? `<span class="tag debt">Nisyə · borc ${fmt(debt)}</span>` : '<span class="tag paid">Nisyə · ödənib</span>') : PAYTYPES[s.pay]}</td>${rowActs('sale', s.id)}</tr>`; }).join('')}
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Satışlar (${list.length})</h3></div>${list.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Məhsul</th><th>Haradan</th><th>Sahə</th><th>Alıcı</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəmi</th><th>Ödəniş / pul harada</th><th></th></tr></thead><tbody>
+    ${list.map(s => { const debt = saleDebt(s); return `<tr><td>${fmtD(s.date)}</td><td>${esc(itemName(s.itemId))}</td><td>${esc(saleFrom(s))}</td><td>${s.fieldId ? esc(fieldName(s.fieldId)) : '—'}</td><td>${saleBuyer(s) ? `<a href="#" data-a="go" data-p="person" data-id="${s.personId}">${esc(saleBuyer(s))}</a>` : '—'}</td><td class="n">${saleQtyTxt(s)}</td><td class="n">${salePriceTxt(s)}</td><td class="n"><b>${fmt(s.total)}</b></td><td>${s.pay === 'nisye' ? (debt > 0 ? `<span class="tag debt">Nisyə · borc ${fmt(debt)}</span>` : '<span class="tag paid">Nisyə · ödənib</span>') : PAYTYPES[s.pay]}${saleCash(s) !== '—' ? `<div style="font-size:13px;color:var(--muted);margin-top:3px">${esc(saleCash(s))}</div>` : ''}</td>${rowActs('sale', s.id)}</tr>`; }).join('')}
     </tbody><tfoot><tr><td colspan="7">Cəmi</td><td class="n">${fmt(total)}</td><td colspan="2"></td></tr></tfoot></table></div>` : '<div class="empty">Seçilən süzgəcə uyğun satış yoxdur</div>'}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Digər gəlirlər · ${esc(label)}</h3><button type="button" class="btn sm no-print" data-a="newIncome" data-module="${mod || ''}">+ Digər gəlir</button></div>${inc.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Növ</th><th>Bölmə</th><th>Sahə</th><th>Qeyd</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
     ${inc.map(i => `<tr><td>${fmtD(i.date)}</td><td>${esc(i.cat)}</td><td>${modName(i.module)}</td><td>${esc(fieldName(i.fieldId))}</td><td>${esc(i.note)}</td><td class="n"><b>${fmt(i.amount)}</b></td>${rowActs('income', i.id)}</tr>`).join('')}
@@ -1843,48 +1947,56 @@ function pageSales(mod) {
 function saleForm(s, pre) {
   pre = pre || {};
   if (!DB.items.length) return;
-  s = s || { date: todayStr(), from: pre.field ? 'sahe' : 'anbar', fieldId: pre.field || '', pay: 'nagd' };
+  s = s || { date: todayStr(), from: pre.field ? 'sahe' : 'anbar', storeId: defStore(), fieldId: pre.field || '', pay: 'nagd' };
+  const back = (it, st) => s.id && s.from === 'anbar' && s.itemId === it && stId(s) === st ? num(s.qty) : 0;
   const f0 = field(s.fieldId);
   const filter = pre.module ? (i => i.module === pre.module) : (i => i.module !== 'material');
   openModal(s.id ? 'Satışı dəyiş' : 'Yeni satış', `<div class="form">
     ${F('Tarix', 'date', inp('date', s.date, 'date'))}
     ${F('Məhsul', 'itemId', sel('itemId', itemOpts(s.itemId || (f0 && f0.crop) || '', filter, '— seçin —')))}
-    ${F('Haradan', 'from', sel('from', opts([{ v: 'anbar', t: 'Anbardan (qalıq azalır)' }, { v: 'sahe', t: 'Birbaşa sahədən' }], s.from)))}
+    ${placePicker('store', 'Haradan satılır', 'storeId', stores(), s.from === 'sahe' ? 'sahe' : s.id ? stId(s) : s.storeId, { noNew: true, empty: '— anbar və ya sahə —', extra: [{ v: 'sahe', t: '🌾 Birbaşa sahədən' }] })}
     ${F('Sahə', 'fieldId', sel('fieldId', fieldOpts(s.fieldId, '— yoxdur —')), '', '<span id="fieldHint">Hansı sahənin məhsuludur (hesabat üçün)</span>')}
     ${F('Miqdar', 'qty', qtyBox('qty', s.inQty || s.qty, s.inUnit || ''))}
     <div class="fld"><label for="f_price" data-plabel>Qiymət (1 vahid), ₼</label>${numInp('price', s.inPrice || s.price)}</div>
     ${personPicker('Alıcı (kimə satılır)', s.personId || pre.person || '', '— alıcı yazılmayıb —')}
     ${F('Ödəniş', 'pay', sel('pay', opts(Object.entries(PAYTYPES).map(([v, t]) => ({ v, t })), s.pay)))}
     <div id="paidBox" class="full">${F('İndi ödənən hissə, ₼ (nisyədə)', 'paidNow', numInp('paidNow', s.paidNow))}</div>
+    <div id="cashBox" class="full form" style="padding:0">${placePicker('cash', 'Pul hara getdi', 'cashId', cashList(), s.id ? s.cashId || '' : cashFor(s.pay), { empty: '— seçin —' })}</div>
     <div class="full calc"><span>Cəmi</span><b id="totalOut">0 ₼</b></div>
     <div class="full hint" id="stockInfo"></div>
     ${F('Qeyd', 'note', inp('note', s.note), 'full')}
   </div>`, d => {
     if (!d.itemId) return 'Məhsulu seçin.'; if (num(d.qty) <= 0) return 'Miqdarı yazın.'; if (num(d.price) <= 0) return 'Qiyməti yazın.';
+    if (!d.storeId) return 'Haradan satıldığını seçin: anbar və ya sahə.'; d.from = d.storeId === 'sahe' ? 'sahe' : 'anbar';
     if (d.from === 'sahe' && !d.fieldId) return 'Sahədən satışda sahəni seçin.';
     if (d.pay === 'nisye' && !d.personId) return 'Nisyə satışda alıcını seçin və ya yeni şəxs əlavə edin.';
     if (d.personId === '__new' && !String(d.newName || '').trim()) return 'Yeni alıcının adını yazın.';
     const total = r2(num(d.qty) * num(d.price));
     if (d.pay === 'nisye' && num(d.paidNow) > total) return 'İndi ödənən hissə cəmidən çox ola bilməz.';
     if (d.from === 'anbar') {
-      const avail = stockQty(d.itemId) + (s.id && s.from === 'anbar' && s.itemId === d.itemId ? num(s.qty) : 0);
-      if (num(d.qty) > avail + 0.0001) return `Anbarda bu qədər yoxdur. Qalıq: ${fmtQ(avail, itemUnit(d.itemId))}`;
+      const avail = r2(stockQty(d.itemId, d.storeId) + back(d.itemId, d.storeId));
+      if (num(d.qty) > avail + 0.0001) return `“${storeName(d.storeId)}” anbarında bu qədər yoxdur. Qalıq: ${fmtQ(avail, itemUnit(d.itemId))}`;
     }
+    const gotMoney = d.pay !== 'nisye' || num(d.paidNow) > 0;
+    if (gotMoney) { if (!d.cashId && !(s.id && !s.cashId)) return 'Pulun hara getdiyini seçin.'; const pe = checkPlace(d, 'cashId', 'cash'); if (pe) return pe; }
     const P = resolvePerson(d); if (typeof P === 'string') return P;
+    const cashId = gotMoney ? takePlace(d, 'cashId', 'cash') : '', storeId = d.from === 'anbar' ? d.storeId : '';
     const id = s.id || uid();
     const oldPays = s.id ? DB.spays.filter(p => p.saleId === id && !p.initial) : [];
     removeSale(id);
-    DB.sales.push({ id, date: d.date || todayStr(), itemId: d.itemId, from: d.from, fieldId: d.fieldId, qty: num(d.qty), price: num(d.price), total, inQty: d.qtyUnit && d.qtyUnit !== ukey(itemUnit(d.itemId)) ? num(d.qtyIn) : 0, inUnit: d.qtyUnit && d.qtyUnit !== ukey(itemUnit(d.itemId)) ? d.qtyUnit : '', inPrice: d.qtyUnit && d.qtyUnit !== ukey(itemUnit(d.itemId)) ? num(d.priceIn) : 0, buyer: P.name, personId: P.id, pay: d.pay, paidNow: d.pay === 'nisye' ? num(d.paidNow) : 0, note: d.note.trim() });
-    if (d.from === 'anbar') DB.moves.push({ id: uid(), date: d.date || todayStr(), itemId: d.itemId, qty: -num(d.qty), type: 'sale', ref: id, note: 'Satış' + (P.name ? ' · ' + P.name : '') });
-    if (d.pay === 'nisye' && num(d.paidNow) > 0) DB.spays.push({ id: uid(), saleId: id, date: d.date || todayStr(), amount: num(d.paidNow), initial: true });
+    DB.sales.push({ id, date: d.date || todayStr(), itemId: d.itemId, from: d.from, storeId, cashId, fieldId: d.fieldId, qty: num(d.qty), price: num(d.price), total, inQty: d.qtyUnit && d.qtyUnit !== ukey(itemUnit(d.itemId)) ? num(d.qtyIn) : 0, inUnit: d.qtyUnit && d.qtyUnit !== ukey(itemUnit(d.itemId)) ? d.qtyUnit : '', inPrice: d.qtyUnit && d.qtyUnit !== ukey(itemUnit(d.itemId)) ? num(d.priceIn) : 0, buyer: P.name, personId: P.id, pay: d.pay, paidNow: d.pay === 'nisye' ? num(d.paidNow) : 0, note: d.note.trim() });
+    if (d.from === 'anbar') DB.moves.push({ id: uid(), date: d.date || todayStr(), itemId: d.itemId, qty: -num(d.qty), type: 'sale', ref: id, storeId, note: 'Satış' + (P.name ? ' · ' + P.name : '') });
+    if (d.pay === 'nisye' && num(d.paidNow) > 0) DB.spays.push({ id: uid(), saleId: id, date: d.date || todayStr(), amount: num(d.paidNow), initial: true, cashId });
     if (d.pay === 'nisye') oldPays.forEach(p => DB.spays.push(p));
   }, { onInput: form => {
-    const q = num(fv(form, 'qty')), p = num(fv(form, 'price'));
+    const q = num(fv(form, 'qty')), p = num(fv(form, 'price')), pay = fv(form, 'pay');
+    if (form.dataset.pay && form.dataset.pay !== pay && pay !== 'nisye' && ['', 'c_kassa', 'c_bank'].includes(fv(form, 'cashId'))) form.querySelector('[name=cashId]').value = cashFor(pay);
+    form.dataset.pay = pay; show(form, 'cashBox', pay !== 'nisye' || num(fv(form, 'paidNow')) > 0); placeSync(form, 'cashId');
     form.querySelector('#totalOut').textContent = fmt(r2(q * p));
     show(form, 'newPBox', fv(form, 'personId') === '__new');
     show(form, 'paidBox', fv(form, 'pay') === 'nisye');
-    const it = fv(form, 'itemId'), from = fv(form, 'from');
-    form.querySelector('#stockInfo').textContent = it && from === 'anbar' ? `Anbarda var: ${fmtQ(stockQty(it) + (s.id && s.from === 'anbar' && s.itemId === it ? num(s.qty) : 0), itemUnit(it))}` : '';
+    const it = fv(form, 'itemId'), st = fv(form, 'storeId'), from = st === 'sahe' ? 'sahe' : st ? 'anbar' : ''; storeQtyLabels(form, 'storeId', it, x => back(it, x));
+    form.querySelector('#stockInfo').textContent = it && from === 'anbar' ? `${storeName(st)}: ${fmtQ(stockQty(it, st) + back(it, st), itemUnit(it))} var` : '';
     form.querySelector('#fieldHint').textContent = from === 'sahe' ? 'Məcburidir: hansı sahədən satılır' : 'Hansı sahənin məhsuludur (hesabat üçün, könüllü)';
   } });
 }
@@ -1987,7 +2099,7 @@ function pageDebts() {
       ${supplierDebts().map(e => `<tr><td>${fmtD(e.date)}</td><td>${e.personId ? `<a href="#" data-a="go" data-p="person" data-id="${e.personId}"><b>${esc(expPersonName(e))}</b></a>` : '—'}</td><td>${esc(e.note || e.cat)}</td><td class="n">${fmt(e.amount)}</td><td class="n">${fmt(expPaid(e))}</td><td class="n neg"><b>${fmt(expDebt(e))}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="newPPay" data-id="${e.id}">Ödəniş et</button></td></tr>`).join('')}
       </tbody></table></div></div>` : ''}
     ${DB.spays.length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Alınan ödənişlər (nisyə)</h3></div><div class="tw"><table><tbody>
-      ${DB.spays.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => { const s = byId('sales', p.saleId) || {}; return `<tr><td>${fmtD(p.date)}</td><td>${esc(saleBuyer(s) || '—')}</td><td>${p.initial ? 'Satış zamanı' : 'Sonradan'}</td><td class="n pos"><b>${fmt(p.amount)}</b></td>${p.initial ? '<td></td>' : rowActs('spay', p.id, true)}</tr>`; }).join('')}
+      ${DB.spays.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => { const s = byId('sales', p.saleId) || {}; return `<tr><td>${fmtD(p.date)}</td><td>${esc(saleBuyer(s) || '—')}</td><td>${p.initial ? 'Satış zamanı' : 'Sonradan'}</td><td>${esc(cashName(p.cashId))}</td><td class="n pos"><b>${fmt(p.amount)}</b></td>${p.initial ? '<td></td>' : rowActs('spay', p.id, true)}</tr>`; }).join('')}
     </tbody></table></div></div>` : ''}`
   };
 }
@@ -1996,10 +2108,12 @@ A.newSPay = ds => {
   openModal('Ödəniş al: ' + saleBuyer(s), `<div class="form">
     ${F('Tarix', 'date', inp('date', todayStr(), 'date'))}
     ${F('Məbləğ, ₼', 'amount', numInp('amount', saleDebt(s)))}
+    ${placePicker('cash', 'Pul hara getdi', 'cashId', cashList(), cashFor('nagd'))}
     <div class="full hint">Qalan borc: ${fmt(saleDebt(s))}</div></div>`, d => {
     if (num(d.amount) <= 0) return 'Məbləği yazın.'; if (num(d.amount) > saleDebt(s) + 0.004) return 'Məbləğ borcdan çoxdur.';
-    DB.spays.push({ id: uid(), saleId: s.id, date: d.date || todayStr(), amount: num(d.amount) });
-  });
+    if (!d.cashId) return 'Pulun hara getdiyini seçin.'; const pe = checkPlace(d, 'cashId', 'cash'); if (pe) return pe;
+    DB.spays.push({ id: uid(), saleId: s.id, date: d.date || todayStr(), amount: num(d.amount), cashId: takePlace(d, 'cashId', 'cash') });
+  }, { onInput: f => placeSync(f, 'cashId') });
 };
 A.del_spay = ds => confirmBox('Bu ödəniş silinsin? Borc geri qayıdacaq.', () => { DB.spays = DB.spays.filter(x => x.id !== ds.id); });
 A.payRent = ds => confirmBox('İcarə haqqı ödənildi kimi qeyd edilsin?', () => { byId('jobs', ds.id).rentPaid = true; }, 'Bəli, ödənildi');
@@ -2079,7 +2193,7 @@ function pageReports() {
         </tbody></table></div></div>
     </div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Anbar qalığı (bu gün)</h3></div><div class="tw"><table><tbody>
-      ${DB.items.map(i => `<tr><td>${esc(i.name)}</td><td>${modName(i.module)}</td><td class="n"><b>${fmtQ(stockQty(i.id), i.unit)}</b></td></tr>`).join('')}
+      ${DB.items.map(i => `<tr><td>${esc(i.name)}${storeSplit(i) ? `<div style="font-size:13px;color:var(--muted);white-space:normal">${storeSplit(i)}</div>` : ''}</td><td>${modName(i.module)}</td><td class="n"><b>${fmtQ(stockQty(i.id), i.unit)}</b></td></tr>`).join('')}
     </tbody></table></div></div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card pad"><div class="kv"><span>Sizə borclular (nisyə)</span><b>${fmt(sum(receivables(), saleDebt))}</b></div><div class="kv"><span>Sizin borclarınız</span><b>${fmt(payablesTotal())}</b></div></div>
@@ -2363,13 +2477,14 @@ A.perSet = ds => { VIEW.p.per = ds.v; render(); };
 function fifoPayForm(p, mode) {
   const recv = mode === 'recv'; const T = personTotals(p.id); const max = recv ? T.owesUs : T.weOwe;
   openModal((recv ? 'Ödəniş al: ' : 'Ödəniş et: ') + p.name, `<div class="form">
-    ${F('Tarix', 'date', inp('date', todayStr(), 'date'))}${F('Məbləğ, ₼', 'amount', numInp('amount', max))}${F('Qeyd', 'note', inp('note', '', 'text', 'placeholder="Məs: nağd, kartla"'), 'full')}
+    ${F('Tarix', 'date', inp('date', todayStr(), 'date'))}${F('Məbləğ, ₼', 'amount', numInp('amount', max))}${recv ? placePicker('cash', 'Pul hara getdi', 'cashId', cashList(), cashFor('nagd'), { cls: 'full' }) : ''}${F('Qeyd', 'note', inp('note', '', 'text', 'placeholder="Məs: nağd, kartla"'), 'full')}
     <div class="full hint">${recv ? 'Sizə borcu' : 'Sizin ona borcunuz'}: <b>${fmt(max)}</b>. Məbləğ ən köhnə nisyə ${recv ? 'satışlardan' : 'alışlardan'} başlayaraq bağlanır.</div></div>`, d => {
     let left = r2(num(d.amount)); if (left <= 0) return 'Məbləği yazın.'; if (left > max + 0.004) return 'Məbləğ borcdan çoxdur.';
-    const date = d.date || todayStr(), note = d.note.trim();
-    if (recv) DB.sales.filter(s => s.personId === p.id && s.pay === 'nisye' && saleDebt(s) > 0.004).sort((a, b) => a.date.localeCompare(b.date)).forEach(s => { if (left <= 0.004) return; const a = r2(Math.min(left, saleDebt(s))); DB.spays.push({ id: uid(), saleId: s.id, date, amount: a, note }); left = r2(left - a); });
+    if (recv) { if (!d.cashId) return 'Pulun hara getdiyini seçin.'; const pe = checkPlace(d, 'cashId', 'cash'); if (pe) return pe; }
+    const date = d.date || todayStr(), note = d.note.trim(), cashId = recv ? takePlace(d, 'cashId', 'cash') : '';
+    if (recv) DB.sales.filter(s => s.personId === p.id && s.pay === 'nisye' && saleDebt(s) > 0.004).sort((a, b) => a.date.localeCompare(b.date)).forEach(s => { if (left <= 0.004) return; const a = r2(Math.min(left, saleDebt(s))); DB.spays.push({ id: uid(), saleId: s.id, date, amount: a, note, cashId }); left = r2(left - a); });
     else DB.expenses.filter(e => e.personId === p.id && e.pay === 'nisye' && expDebt(e) > 0.004).sort((a, b) => a.date.localeCompare(b.date)).forEach(e => { if (left <= 0.004) return; const a = r2(Math.min(left, expDebt(e))); DB.ppays.push({ id: uid(), expId: e.id, date, amount: a, note }); left = r2(left - a); });
-  }, { okMsg: recv ? 'Ödəniş qəbul edildi' : 'Ödəniş yazıldı' });
+  }, { okMsg: recv ? 'Ödəniş qəbul edildi' : 'Ödəniş yazıldı', onInput: f => placeSync(f, 'cashId') });
 }
 A.personRecv = ds => fifoPayForm(person(ds.id), 'recv');
 A.personPayOut = ds => fifoPayForm(person(ds.id), 'out');
@@ -2442,7 +2557,7 @@ function merge3(b, l, r) {
   });
   return out;
 }
-const hasUserData = d => d && ['fields', 'sales', 'expenses', 'moves', 'harvests', 'workers', 'machines', 'incomes', 'persons'].some(k => Array.isArray(d[k]) && d[k].length);
+const hasUserData = d => d && ['fields', 'sales', 'expenses', 'moves', 'harvests', 'workers', 'machines', 'incomes', 'persons', 'stores', 'cash'].some(k => Array.isArray(d[k]) && d[k].length);
 function getBase() { try { return JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch (e) { return null; } }
 function setStatus(s) { if (s === 'sync' || CLOUD.state === s) { if (s !== 'sync') CLOUD.state = s; return; } CLOUD.state = s; const el = document.getElementById('cloudSt'); if (el) el.outerHTML = cloudBadge(); }
 function cloudBadge() {
