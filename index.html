@@ -871,6 +871,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 	}
 
 .hvp{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#FCFBF7}
+.prw{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line2)}.prw label{flex:1;font-size:15px}.prw label span{color:var(--muted);font-size:13px}.prw input{width:130px;height:40px;border:1px solid #CFCABB;border-radius:10px;padding:0 10px}
 .hvx{height:44px;width:44px;flex:0 0 44px}
 /* xəritə */
 .mapcard{overflow:hidden}
@@ -1024,7 +1025,7 @@ function defaults() {
       season: ''
     },
     fields: [], items: [], moves: [], harvests: [], sales: [], spays: [], incomes: [],
-    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: []
+    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: [], worktypes: []
   };
 }
 function seedItems(d) {
@@ -1076,7 +1077,7 @@ function costLines(R) {
     if (num(j.repair) > 0) L.push(Object.assign({}, base, { cat: 'Təmir', amount: num(j.repair) }));
     if (num(j.rent) > 0) L.push(Object.assign({}, base, { cat: 'Texnika icarəsi', amount: num(j.rent) }));
   });
-  DB.accruals.forEach(a => { const w = worker(a.workerId); L.push({ date: a.date, cat: 'İşçi', amount: num(a.amount), fieldId: a.fieldId || '', module: a.module || 'taxil', note: (w ? w.name : 'İşçi') + (accTxt(a) ? ' · ' + accTxt(a) : ''), src: 'İşçi', ref: a.id, kind: 'accrual' }); });
+  DB.accruals.forEach(a => { const w = worker(a.workerId); L.push({ date: a.date, cat: 'İşçi', amount: num(a.amount), fieldId: a.fieldId || '', module: a.module || 'taxil', note: (w ? w.name : 'İşçi') + (a.work ? ' · ' + a.work : '') + (accTxt(a) ? ' · ' + accTxt(a) : ''), src: 'İşçi', ref: a.id, kind: 'accrual' }); });
   return L.filter(l => inRange(l.date, R));
 }
 function incomeLines(R) {
@@ -1847,7 +1848,7 @@ function machExpTable(list, withName) {
 }
 function jobTable(jobs, withName) {
   return `<div class="tw"><table><thead><tr><th>Tarix</th>${withName ? '<th>Texnika</th>' : ''}<th>İş</th><th>Sahə</th><th class="n">Ha / saat</th><th class="n">Yanacaq</th><th class="n">Təmir</th><th class="n">İcarə</th><th></th></tr></thead><tbody>
-    ${jobs.map(j => `<tr><td>${fmtD(j.date)}</td>${withName ? `<td>${esc((machine(j.machineId) || {}).name || '—')}</td>` : ''}<td>${esc(j.work || '—')}</td><td>${esc(fieldName(j.fieldId))}</td><td class="n">${fmtN(j.ha)} ha${num(j.hours) ? ' · ' + fmtN(j.hours) + ' s' : ''}</td><td class="n">${fmt(j.fuel)}</td><td class="n">${fmt(j.repair)}</td><td class="n">${num(j.rent) ? fmt(j.rent) + ' ' + (j.rentPaid ? '<span class="tag paid">ödənib</span>' : '<span class="tag debt">borc</span>') : '—'}</td>${rowActs('job', j.id)}</tr>`).join('')}</tbody></table></div>`;
+    ${jobs.map(j => `<tr><td>${fmtD(j.date)}</td>${withName ? `<td>${esc((machine(j.machineId) || {}).name || '—')}</td>` : ''}<td>${esc(j.work || '—')}</td><td>${esc(fieldName(j.fieldId))}</td><td class="n">${[num(j.ha) || !(num(j.hours) || num(j.qty)) ? fmtN(j.ha) + ' ha' : '', num(j.hours) ? fmtN(j.hours) + ' saat' : '', num(j.qty) ? fmtN(j.qty) + ' ' + wp(j.unit).u : ''].filter(Boolean).join(' · ')}</td><td class="n">${fmt(j.fuel)}</td><td class="n">${fmt(j.repair)}</td><td class="n">${num(j.rent) ? fmt(j.rent) + ' ' + (j.rentPaid ? '<span class="tag paid">ödənib</span>' : '<span class="tag debt">borc</span>') : '—'}</td>${rowActs('job', j.id)}</tr>`).join('')}</tbody></table></div>`;
 }
 const byDate = (a, b) => b.date.localeCompare(a.date);
 function pageMachines() {
@@ -1910,14 +1911,16 @@ function machineForm(m) {
     ${F('Sürücü (hansı işçi sürür)', 'driverId', sel('driverId', opts([...DB.workers.map(w => ({ v: w.id, t: w.name + (w.role ? ' · ' + w.role : '') })), { v: NEW_ID, t: '✏️ Siyahıda yoxdur, adını yazım…' }], drv, '— seçilməyib —')))}
     <div id="drvBox" class="full hidden">${F('Sürücünün adı', 'driver', inp('driver', m.driver, 'text', 'placeholder="Ad, soyad" autocomplete="off"'))}</div>
     ${F('Qeyd', 'note', inp('note', m.note), 'full')}
-  </div>`, d => {
+    ${pricesBox(m, 'İcarə haqqı: hansı işə nə qədər ödəyirik')}
+  </div>`, (d, form) => {
     if (!d.name.trim()) return 'Adını yazın.';
     if (DB.machines.some(x => x.id !== m.id && normName(x.name) === normName(d.name))) return 'Bu adda texnika artıq var. Fərqləndirmək üçün başqa ad yazın.';
     if (d.driverId === NEW_ID && !d.driver.trim()) return 'Sürücünün adını yazın.';
+    const PR = readPrices(d, form); if (typeof PR === 'string') return PR; DB.worktypes.push(...PR.add);
     const t = k => String(d[k] || '').trim(), man = d.driverId === NEW_ID;
-    const obj = { id: m.id || uid(), name: t('name'), type: t('type'), brand: t('brand'), model: t('model'), year: t('year'), plate: t('plate'), kind: d.kind, owner: t('owner'), driverId: man ? '' : d.driverId, driver: man ? t('driver') : '', note: t('note') };
+    const obj = { id: m.id || uid(), name: t('name'), type: t('type'), brand: t('brand'), model: t('model'), year: t('year'), plate: t('plate'), kind: d.kind, owner: t('owner'), driverId: man ? '' : d.driverId, driver: man ? t('driver') : '', note: t('note'), prices: PR.prices };
     if (m.id) Object.assign(machine(m.id), obj); else DB.machines.push(obj);
-  }, { onInput: f => show(f, 'drvBox', fv(f, 'driverId') === NEW_ID) });
+  }, { onInput: f => { show(f, 'drvBox', fv(f, 'driverId') === NEW_ID); show(f, 'prBox', fv(f, 'kind') === 'icare'); } });
 }
 A.newMachine = () => machineForm();
 A.edit_machine = ds => machineForm(Object.assign({}, machine(ds.id)));
@@ -1958,29 +1961,44 @@ function mwRead(d, form) {
 }
 A.mwAdd = () => { if (!MODAL) return; const f = MODAL.form, b = f.querySelector('#mwRows'), k = +b.dataset.next; b.dataset.next = k + 1; b.insertAdjacentHTML('beforeend', mwRow(k)); mwSync(f); f.querySelector(`[name="mw_${k}"]`).focus(); };
 A.mwDel = ds => { if (!MODAL) return; const e = MODAL.form.querySelector(`.mwp[data-k="${ds.k}"]`); if (e) e.remove(); mwSync(MODAL.form); };
+function jobUnit(form) {
+  const id = fv(form, 'workId'), t = workType(id), u = id === NEW_ID ? fv(form, 'newUnit') : t ? t.unit : 'hektar';
+  show(form, 'nwBox', id === NEW_ID); form.querySelector('#rateL').textContent = 'Qiymət: ' + wp(u).r; show(form, 'qtyBox', !['hektar', 'saat'].includes(u)); form.querySelector('#qtyL').textContent = wp(u).q;
+  return u;
+}
 function jobForm(j, preMachine) {
   if (!DB.machines.length) return openModal('Əvvəl texnika lazımdır', '<p style="margin:0">Əvvəlcə <b>+ Texnika əlavə et</b> ilə texnikanı yazın.</p>', null);
   j = j || { date: todayStr(), machineId: preMachine || '' };
+  const [ws, wold] = workSel(j);
   openModal(j.id ? 'İşi dəyiş' : 'Texnika işi', `<div class="form">
     ${F('Tarix', 'date', inp('date', j.date, 'date'))}
     ${F('Texnika', 'machineId', sel('machineId', opts(DB.machines.map(m => ({ v: m.id, t: m.name + (m.kind === 'icare' ? ' (icarə)' : ' (öz)') })), j.machineId, '— seçin —')))}
     ${F('Sahə', 'fieldId', sel('fieldId', fieldOpts(j.fieldId)))}
-    ${F('İş (məs. şum, səpin, biçin)', 'work', inp('work', j.work))}
+    ${F('Hansı iş', 'workId', sel('workId', workOpts(ws, wold)))}
+    <div id="nwBox" class="full form hidden" style="padding:0">${F('Yeni işin adı', 'newWork', inp('newWork', '', 'text', 'autocomplete="off"'))}${F('Nəyə görə hesablanır', 'newUnit', sel('newUnit', unitOpts('hektar')))}</div>
     ${F('Hektar', 'ha', numInp('ha', j.ha))}
     ${F('Saat', 'hours', numInp('hours', j.hours))}
     ${F('Yanacaq xərci, ₼', 'fuel', numInp('fuel', j.fuel))}
     ${F('Təmir xərci, ₼', 'repair', numInp('repair', j.repair))}
     <div id="rentBox" class="full form" style="padding:0">
-      ${F('İcarə haqqı, ₼', 'rent', numInp('rent', j.rent))}
+      <div class="fld"><label for="f_rate" id="rateL"></label>${inp('rate', numS(j.rate), 'text', 'inputmode="decimal" autocomplete="off"')}</div>
+      <div class="fld" id="qtyBox"><label for="f_qty" id="qtyL"></label>${numInp('qty', j.qty)}</div>
+      ${F('İcarə haqqı, ₼', 'rent', numInp('rent', j.rent), '', 'Özü hesablanır, dəyişə bilərsiniz')}
       <div class="fld"><label>&nbsp;</label><label class="chk"><input type="checkbox" name="rentPaid" ${j.rentPaid ? 'checked' : ''}> İcarə haqqı ödənilib</label></div>
     </div>
   </div>`, d => {
-    if (!d.machineId) return 'Texnikanı seçin.';
-    const m = machine(d.machineId);
-    const obj = { id: j.id || uid(), date: d.date || todayStr(), machineId: d.machineId, fieldId: d.fieldId, work: d.work.trim(), ha: num(d.ha), hours: num(d.hours), fuel: num(d.fuel), repair: num(d.repair), rent: m.kind === 'icare' ? num(d.rent) : 0, rentPaid: m.kind === 'icare' ? !!d.rentPaid : false };
-    if (!obj.ha && !obj.hours && !obj.fuel && !obj.repair && !obj.rent) return 'Ən azı hektar, saat və ya bir xərc yazın.';
+    if (!d.machineId) return 'Texnikanı seçin.'; const we = checkWork(d); if (we) return we;
+    const m = machine(d.machineId), jt = workType(d.workId), un = d.workId === NEW_ID ? d.newUnit : jt ? jt.unit : 'hektar', own = m.kind !== 'icare';
+    if (![d.ha, d.hours, d.fuel, d.repair].some(num) && (own || (!num(d.rent) && !num(d.qty)))) return 'Ən azı hektar, saat və ya bir xərc yazın.';
+    const WK = takeWork(d, un, own ? 0 : num(d.rate), j, m);
+    const obj = { workId: WK.workId, unit: un, rate: own ? 0 : num(d.rate), qty: own || ['hektar', 'saat'].includes(un) ? 0 : num(d.qty), id: j.id || uid(), date: d.date || todayStr(), machineId: d.machineId, fieldId: d.fieldId, work: WK.work, ha: num(d.ha), hours: num(d.hours), fuel: num(d.fuel), repair: num(d.repair), rent: m.kind === 'icare' ? num(d.rent) : 0, rentPaid: m.kind === 'icare' ? !!d.rentPaid : false };
     if (j.id) Object.assign(byId('jobs', j.id), obj); else DB.jobs.push(obj);
-  }, { onInput: form => { const m = machine(fv(form, 'machineId')); show(form, 'rentBox', !!m && m.kind === 'icare'); } });
+  }, { onInput: form => { const m = machine(fv(form, 'machineId')); show(form, 'rentBox', !!m && m.kind === 'icare'); jobUnit(form); } });
+  const form = MODAL.form, el = n => form.querySelector(`[name=${n}]`);
+  const calc = () => { const m = machine(el('machineId').value), r = num(el('rate').value), u = jobUnit(form); if (!m || m.kind !== 'icare' || !r) return; const v = r2(r * num(el(u === 'hektar' ? 'ha' : u === 'saat' ? 'hours' : 'qty').value)); el('rent').value = v > 0 ? numS(v) : ''; };
+  const price = () => { const p = priceOf(machine(el('machineId').value), workType(el('workId').value)); el('rate').value = p ? numS(p) : ''; calc(); };
+  ['machineId', 'workId'].forEach(n => el(n).addEventListener('change', price)); el('newUnit').addEventListener('change', calc);
+  ['ha', 'hours', 'qty', 'rate'].forEach(n => el(n).addEventListener('input', calc));
 }
 A.newJob = ds => jobForm(null, ds && ds.machine);
 A.edit_job = ds => jobForm(Object.assign({}, byId('jobs', ds.id)));
@@ -1993,21 +2011,80 @@ const WPAY = {
   ayliq: { t: 'Aylıq', r: '1 aya, ₼', q: 'Neçə gün işləyib (məcburi deyil)', u: 'gün', b: 'Maaş yaz' },
   hektar: { t: 'Hektara görə', r: '1 hektara, ₼', q: 'Neçə hektar iş görüb', u: 'ha', b: 'Hektar yaz' },
   ton: { t: 'Tona görə', r: '1 tona, ₼', q: 'Neçə ton', u: 'ton', b: 'Ton yaz' },
-  kq: { t: 'Kiloqrama görə', r: '1 kiloqrama, ₼', q: 'Neçə kiloqram', u: 'kq', b: 'Kiloqram yaz' }
+  kq: { t: 'Kiloqrama görə', r: '1 kiloqrama, ₼', q: 'Neçə kiloqram', u: 'kq', b: 'Kiloqram yaz' },
+  eded: { t: 'Sayına görə (pres, bağlama)', r: '1 ədədə, ₼', q: 'Neçə ədəd', u: 'ədəd', b: 'Say yaz' },
+  saat: { t: 'Saata görə', r: '1 saata, ₼', q: 'Neçə saat', u: 'saat', b: 'Saat yaz' },
+  is: { t: 'Görülən işə görə (şum, səpin…)', r: '', q: '', u: '', b: 'İş yaz' }
 };
 const wp = k => WPAY[k] || WPAY.gunluk;
-const payOpts = sel => opts(Object.entries(WPAY).map(([v, x]) => ({ v, t: x.t })), sel);
+const payOpts = (sel, noIs) => opts(Object.entries(WPAY).filter(([v]) => !(noIs && v === 'is')).map(([v, x]) => ({ v, t: x.t })), sel);
 const accPay = a => a.pay || 'gunluk';
 const accQty = a => a.qty !== undefined ? num(a.qty) : num(a.days);
 const accTxt = a => accQty(a) ? `${fmtN(accQty(a))} ${wp(accPay(a)).u}` : '';
 const wmoney = n => String(Math.round(num(n) * 1e4) / 1e4).replace('.', ',') + ' ₼'; // qəpikdən kiçik qiymətlər də görünsün (məs. 0,015 ₼/kq)
+/* ---------- İş növləri və qiymətləri (şum, səpin, presləmə…) ----------
+   Ümumi qiymət iş növündə (rate), işçiyə və ya icarə texnikasına xüsusi qiymət onların prices[isId] xanasındadır. */
+const DEF_WT = [['wt_sum', 'Şum', 'hektar'], ['wt_sepin', 'Səpin', 'hektar'], ['wt_mala', 'Mala / disk', 'hektar'], ['wt_derman', 'Dərmanlama', 'hektar'], ['wt_gubre', 'Gübrə səpmə', 'hektar'], ['wt_bicin', 'Biçin', 'hektar'], ['wt_pres', 'Presləmə', 'eded']].map(([id, name, unit]) => ({ id, name, unit, rate: 0 }));
+const WT_UNITS = ['hektar', 'eded', 'ton', 'kq', 'saat', 'gunluk'];
+const unitOpts = sel => opts(WT_UNITS.map(v => ({ v, t: '1 ' + (v === 'eded' ? 'ədəd (pres, bağlama)' : WPAY[v].u) })), sel);
+const allWT = () => withDefs(DEF_WT, DB.worktypes), workTypes = () => allWT().filter(t => !t.hidden);
+const workType = id => allWT().find(t => t.id === id);
+const priceOf = (o, t) => t ? num((o && o.prices || {})[t.id]) || num(t.rate) : 0;
+const wtDup = (n, id) => workTypes().find(t => t.id !== id && normName(t.name) === normName(n));
+const numS = v => v ? String(v).replace('.', ',') : '';
+function saveWT(t, ch) { const cur = DB.worktypes.find(x => x.id === t.id); if (cur) Object.assign(cur, ch); else DB.worktypes.push(Object.assign({}, t, ch)); }
+function wtCard() {
+  return `<div class="card" style="margin-top:16px"><div class="card-h"><div><h3>İş növləri və qiymətləri</h3><div style="font-size:13.5px;color:var(--muted)">Ümumi qiymətlər. İşçinin öz kartında ona ayrıca qiymət də yaza bilərsiniz.</div></div><button type="button" class="btn sm pri no-print" data-a="newWT">+ İş növü</button></div>
+    <div class="tw"><table><thead><tr><th>İş</th><th>Nəyə görə</th><th class="n">Qiymət</th><th></th></tr></thead><tbody>${workTypes().map(t => `<tr><td><b>${esc(t.name)}</b></td><td>1 ${wp(t.unit).u}</td><td class="n">${num(t.rate) ? `<b>${wmoney(t.rate)}</b>` : '<span style="color:var(--muted)">yazılmayıb</span>'}</td>${rowActs('wt', t.id)}</tr>`).join('')}</tbody></table></div></div>`;
+}
+function wtForm(t) {
+  t = t || { name: '', unit: 'hektar', rate: '' };
+  openModal(t.id ? 'İş növünü dəyiş' : 'Yeni iş növü', `<div class="form">${F('İşin adı', 'name', inp('name', t.name, 'text', 'placeholder="Məs: Şum, səpin, presləmə" autocomplete="off"'), 'full')}${F('Nəyə görə ödənir', 'unit', sel('unit', unitOpts(t.unit)))}${F('Qiyməti, ₼', 'rate', inp('rate', numS(t.rate), 'text', 'inputmode="decimal" autocomplete="off"'), '', 'Əvvəl yazılmış işlərə təsir etmir')}</div>`, d => {
+    const name = d.name.trim().replace(/\s+/g, ' '); if (!name) return 'İşin adını yazın.'; if (wtDup(name, t.id)) return 'Bu adda iş artıq var.';
+    saveWT(t.id ? t : { id: uid() }, { name, unit: d.unit, rate: num(d.rate) });
+  });
+}
+A.newWT = () => wtForm();
+A.edit_wt = ds => wtForm(workType(ds.id));
+A.del_wt = ds => confirmBox(`<b>${esc(workType(ds.id).name)}</b> siyahıdan silinsin? Əvvəl yazılmış işlər və hesablar dəyişmir.`, () => { if (DEF_WT.some(t => t.id === ds.id)) saveWT(workType(ds.id), { hidden: true }); else DB.worktypes = DB.worktypes.filter(t => t.id !== ds.id); });
+// işçi / texnika kartında hər işin qiyməti
+function pricesBox(o, title) {
+  return `<div id="prBox" class="full hidden"><h3 style="margin:6px 0 4px">${title}</h3><div class="hint" style="font-size:13px;color:var(--muted);margin-bottom:10px">Boş qoysanız, ümumi qiymət işləyir.</div>
+    ${workTypes().map(t => `<div class="prw"><label for="f_wr_${t.id}"><b>${esc(t.name)}</b> <span>1 ${wp(t.unit).u}</span></label>${inp('wr_' + t.id, numS((o.prices || {})[t.id]), 'text', `inputmode="decimal" autocomplete="off" placeholder="${num(t.rate) ? 'ümumi: ' + numS(t.rate) : '₼'}"`)}</div>`).join('')}
+    <div id="nwRows" data-next="0"></div><button type="button" class="btn" data-a="wtAdd" data-keep="1" style="width:100%;justify-content:center;border-style:dashed;margin-top:6px">+ Yeni iş növü əlavə et</button></div>`;
+}
+A.wtAdd = () => { if (!MODAL) return; const b = MODAL.form.querySelector('#nwRows'), k = +b.dataset.next; b.dataset.next = k + 1; b.insertAdjacentHTML('beforeend', `<div class="hvp nwr" data-k="${k}"><div class="form">${F('İşin adı', 'wn_' + k, inp('wn_' + k, '', 'text', 'autocomplete="off"'), 'full')}${F('Nəyə görə', 'wu_' + k, sel('wu_' + k, unitOpts('hektar')))}${F('Qiyməti, ₼', 'wp_' + k, numInp('wp_' + k, ''))}</div></div>`); b.querySelector(`[name="wn_${k}"]`).focus(); };
+// xəta mətni və ya {prices, add}; bazaya yalnız forma tam düz olanda yazılır
+function readPrices(d, form) {
+  const prices = {}, add = [];
+  workTypes().forEach(t => { const v = num(d['wr_' + t.id]); if (v > 0) prices[t.id] = v; });
+  for (const e of form.querySelectorAll('.nwr')) {
+    const k = e.dataset.k, name = String(d['wn_' + k] || '').trim().replace(/\s+/g, ' '), v = num(d['wp_' + k]);
+    if (!name) { if (v) return 'Yeni işin adını yazın.'; continue; }
+    if (wtDup(name) || add.some(x => normName(x.name) === normName(name))) return `“${name}” işi artıq siyahıda var.`;
+    add.push({ id: uid(), name, unit: d['wu_' + k], rate: v });
+  }
+  return { prices, add };
+}
+const priceList = o => workTypes().filter(t => priceOf(o, t)).map(t => `<div style="white-space:nowrap">${esc(t.name)}: <b>${wmoney(priceOf(o, t))}</b>/${wp(t.unit).u}</div>`).join('');
+const workOpts = (selId, oldTxt) => opts([...workTypes().map(t => ({ v: t.id, t: t.name })), ...(oldTxt ? [{ v: '__old', t: oldTxt }] : []), { v: NEW_ID, t: '➕ Yeni iş növü yaz…' }], selId, '— seçilməyib —');
+// köhnə qeyddəki işi siyahıda tapır
+function workSel(x) { const t = workTypes().find(y => y.id === x.workId) || (x.work && workTypes().find(y => normName(y.name) === normName(x.work))); return t ? [t.id, ''] : x.work ? ['__old', x.work] : ['', '']; }
+function takeWork(d, unit, rate, x, owner) {
+  if (d.workId === NEW_ID) { const name = d.newWork.trim().replace(/\s+/g, ' '), id = uid(); DB.worktypes.push({ id, name, unit, rate }); return { workId: id, work: name }; }
+  if (d.workId === '__old') return { workId: x.workId || '', work: x.work };
+  const t = workType(d.workId); if (!t) return { workId: '', work: '' };
+  if (rate > 0 && owner && !priceOf(owner, t) && t.unit === unit) owner.prices = Object.assign({}, owner.prices, { [t.id]: rate });
+  return { workId: t.id, work: t.name };
+}
+const checkWork = d => d.workId === NEW_ID ? (!d.newWork.trim() ? 'Yeni işin adını yazın.' : wtDup(d.newWork) ? 'Bu iş artıq siyahıda var, oradan seçin.' : '') : '';
 function pageWorkers() {
   const m0 = todayStr().slice(0, 7);
   const rows = DB.workers.map(w => {
     const acc = DB.accruals.filter(a => a.workerId === w.id);
-    const mw = {}; acc.filter(a => a.date.slice(0, 7) === m0).forEach(a => { const u = wp(accPay(a)).u; if (accQty(a)) mw[u] = r2((mw[u] || 0) + accQty(a)); });
+    const mw = {}; acc.filter(a => a.date.slice(0, 7) === m0).forEach(a => { const u = wp(accPay(a)).u + (a.work ? ' ' + a.work.toLocaleLowerCase('az') : ''); if (accQty(a)) mw[u] = r2((mw[u] || 0) + accQty(a)); });
     const bal = workerBalance(w.id);
-    return `<tr><td><b>${esc(w.name)}</b><div style="font-size:12.5px;color:var(--muted)">${esc(w.role || '')}${w.phone ? ' · ' + esc(w.phone) : ''}</div></td><td>${wp(w.pay).t}<div><b>${wmoney(w.rate)}</b></div></td><td class="n">${Object.entries(mw).map(([u, v]) => `<div>${fmtN(v)} ${u}</div>`).join('') || '—'}</td><td class="n">${fmt(sum(acc, a => num(a.amount)))}</td><td class="n">${fmt(sum(DB.wpays.filter(p => p.workerId === w.id), p => num(p.amount)))}</td><td class="n ${bal > 0 ? 'neg' : ''}"><b>${fmt(bal)}</b></td>
+    return `<tr><td><b>${esc(w.name)}</b><div style="font-size:12.5px;color:var(--muted)">${esc(w.role || '')}${w.phone ? ' · ' + esc(w.phone) : ''}</div></td><td>${w.pay === 'is' ? priceList(w) || 'Görülən işə görə' : `${wp(w.pay).t}<div><b>${wmoney(w.rate)}</b></div>`}</td><td class="n">${Object.entries(mw).map(([u, v]) => `<div>${fmtN(v)} ${esc(u)}</div>`).join('') || '—'}</td><td class="n">${fmt(sum(acc, a => num(a.amount)))}</td><td class="n">${fmt(sum(DB.wpays.filter(p => p.workerId === w.id), p => num(p.amount)))}</td><td class="n ${bal > 0 ? 'neg' : ''}"><b>${fmt(bal)}</b></td>
       <td class="acts no-print"><button type="button" class="btn sm" data-a="newAccrual" data-worker="${w.id}">${wp(w.pay).b}</button> <button type="button" class="btn sm" data-a="newWPay" data-worker="${w.id}">Ödəniş et</button> <button type="button" class="icon-btn" data-a="edit_worker" data-id="${w.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_worker" data-id="${w.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
   }).join('');
   const ops = [...DB.accruals.map(a => ({ t: 'acc', o: a })), ...DB.wpays.map(p => ({ t: 'pay', o: p }))].sort((a, b) => b.o.date.localeCompare(a.o.date)).slice(0, 60);
@@ -2016,10 +2093,11 @@ function pageWorkers() {
     title: 'İşçilər', sub: `${DB.workers.length} nəfər · ödənilməmiş borc ${fmt(totalBal)}`,
     actions: `<button type="button" class="btn pri" data-a="newWorker">+ İşçi əlavə et</button>`,
     body: `<div class="card">${DB.workers.length ? `<div class="tw"><table><thead><tr><th>İşçi</th><th>Ödəniş</th><th class="n">Bu ay işi</th><th class="n">Hesablanıb</th><th class="n">Ödənib</th><th class="n">Qalıq borc</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">İşçi yoxdur</div>'}</div>
+    ${wtCard()}
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Qeydlər</h3></div>
       ${ops.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>İşçi</th><th>Növ</th><th>Sahə</th><th class="n">Gördüyü iş</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
       ${ops.map(x => x.t === 'acc'
-        ? `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td>Hesablandı${x.o.note ? ' · ' + esc(x.o.note) : ''}</td><td>${esc(fieldName(x.o.fieldId))}</td><td class="n">${accTxt(x.o) || '—'}${num(x.o.rate) && accPay(x.o) !== 'ayliq' && accTxt(x.o) ? `<div style="font-size:13px;color:var(--muted)">× ${wmoney(x.o.rate)}</div>` : ''}</td><td class="n">${fmt(x.o.amount)}</td>${rowActs('accrual', x.o.id)}</tr>`
+        ? `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td>${x.o.work ? `<b>${esc(x.o.work)}</b>` : 'Hesablandı'}${x.o.note ? ' · ' + esc(x.o.note) : ''}</td><td>${esc(fieldName(x.o.fieldId))}</td><td class="n">${accTxt(x.o) || '—'}${num(x.o.rate) && accPay(x.o) !== 'ayliq' && accTxt(x.o) ? `<div style="font-size:13px;color:var(--muted)">× ${wmoney(x.o.rate)}</div>` : ''}</td><td class="n">${fmt(x.o.amount)}</td>${rowActs('accrual', x.o.id)}</tr>`
         : `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td><span class="tag paid">Ödəniş</span>${x.o.note ? ' ' + esc(x.o.note) : ''}</td><td>—</td><td class="n">—</td><td class="n pos">${fmt(x.o.amount)}</td>${rowActs('wpay', x.o.id, true)}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Qeyd yoxdur</div>'}</div>`
   };
@@ -2031,12 +2109,14 @@ function workerForm(w) {
     ${F('Vəzifə', 'role', inp('role', w.role, 'text', 'placeholder="Məs: traktorçu, fəhlə"'))}
     ${F('Telefon', 'phone', inp('phone', w.phone, 'tel'))}
     ${F('Ödəniş növü', 'pay', sel('pay', payOpts(w.pay)))}
-    <div class="fld"><label for="f_rate" id="rateL"></label>${numInp('rate', w.rate)}</div>
-  </div>`, d => {
-    if (!d.name.trim()) return 'Adını yazın.'; if (num(d.rate) <= 0) return 'Məbləği yazın.';
-    const obj = { id: w.id || uid(), name: d.name.trim(), role: d.role.trim(), phone: d.phone.trim(), pay: d.pay, rate: num(d.rate) };
+    <div class="fld"><label for="f_rate" id="rateL"></label>${inp('rate', numS(w.rate), 'text', 'inputmode="decimal" autocomplete="off"')}</div>
+    ${pricesBox(w, 'Bu işçiyə hansı işə nə qədər ödəyirik')}
+  </div>`, (d, form) => {
+    if (!d.name.trim()) return 'Adını yazın.'; if (d.pay !== 'is' && num(d.rate) <= 0) return 'Məbləği yazın.';
+    const PR = readPrices(d, form); if (typeof PR === 'string') return PR; DB.worktypes.push(...PR.add);
+    const obj = { id: w.id || uid(), name: d.name.trim(), role: d.role.trim(), phone: d.phone.trim(), pay: d.pay, rate: num(d.rate), prices: PR.prices };
     if (w.id) Object.assign(worker(w.id), obj); else DB.workers.push(obj);
-  }, { onInput: f => { f.querySelector('#rateL').textContent = wp(fv(f, 'pay')).r; } });
+  }, { onInput: f => { const is = fv(f, 'pay') === 'is'; f.querySelector('#rateL').textContent = wp(fv(f, 'pay')).r; f.querySelector('#rateL').parentNode.classList.toggle('hidden', is); show(f, 'prBox', is); } });
 }
 A.newWorker = () => workerForm();
 A.edit_worker = ds => workerForm(Object.assign({}, worker(ds.id)));
@@ -2047,14 +2127,17 @@ A.del_worker = ds => {
 function accrualForm(a, preWorker) {
   if (!DB.workers.length) return openModal('Əvvəl işçi lazımdır', '<p style="margin:0">Əvvəlcə <b>İşçilər</b> bölməsində işçi əlavə edin.</p>', null);
   const w0 = worker(a ? a.workerId : preWorker), isNew = !a;
-  a = a || { date: todayStr(), workerId: preWorker || '', pay: w0 ? w0.pay : 'gunluk', rate: w0 ? w0.rate : '', module: 'taxil' };
+  a = a || { date: todayStr(), workerId: preWorker || '', pay: w0 ? (w0.pay === 'is' ? 'hektar' : w0.pay) : 'gunluk', rate: w0 && w0.pay !== 'is' ? w0.rate : '', module: 'taxil' };
   // köhnə qeydlərdə ödəniş növü və qiymət yazılmayıb: işçinin kartından və məbləğdən tapılır
   const pay0 = a.pay || (w0 && w0.pay === 'ayliq' ? 'ayliq' : 'gunluk'), q0 = isNew ? (pay0 === 'gunluk' ? 1 : '') : accQty(a);
   const rate0 = a.rate || (pay0 !== 'ayliq' && q0 ? Math.round(num(a.amount) / q0 * 1e4) / 1e4 : a.amount) || '';
+  const [ws, wold] = workSel(a);
   openModal(a.id ? 'Qeydi dəyiş' : 'İşçinin işi / maaşı', `<div class="form">
     ${F('İşçi', 'workerId', sel('workerId', opts(DB.workers.map(w => ({ v: w.id, t: `${w.name} (${wp(w.pay).t.toLocaleLowerCase('az')})` })), a.workerId, '— seçin —')))}
     ${F('Tarix', 'date', inp('date', a.date, 'date'))}
-    ${F('Ödəniş növü', 'pay', sel('pay', payOpts(pay0)))}
+    ${F('Hansı işi görüb', 'workId', sel('workId', workOpts(ws, wold)), 'full', '<span id="wkH"></span>')}
+    <div id="nwBox" class="full hidden">${F('Yeni işin adı', 'newWork', inp('newWork', '', 'text', 'placeholder="Məs: Kultivasiya" autocomplete="off"'))}</div>
+    ${F('Ödəniş növü', 'pay', sel('pay', payOpts(pay0, true)))}
     ${F('Sahə', 'fieldId', sel('fieldId', fieldOpts(a.fieldId)))}
     <div class="fld"><label for="f_qty" id="qtyL"></label>${numInp('qty', q0)}</div>
     <div class="fld"><label for="f_rate" id="rateL"></label>${numInp('rate', rate0)}</div>
@@ -2063,22 +2146,28 @@ function accrualForm(a, preWorker) {
     ${F('Qeyd', 'note', inp('note', a.note), 'full')}
   </div>`, d => {
     if (!d.workerId) return 'İşçini seçin.';
+    if ((worker(d.workerId) || {}).pay === 'is' && !d.workId) return 'Hansı işi gördüyünü seçin.'; const we = checkWork(d); if (we) return we;
+    if (d.workId === NEW_ID && d.pay === 'ayliq') return 'Yeni iş üçün hektar, say, ton və ya başqa ölçü seçin.';
     if (!['gunluk', 'ayliq'].includes(d.pay) && num(d.qty) <= 0) return wp(d.pay).q + '? Yazın.';
     if (num(d.amount) <= 0) return 'Məbləği yazın.';
-    const obj = { id: a.id || uid(), workerId: d.workerId, date: d.date || todayStr(), pay: d.pay, qty: num(d.qty), rate: num(d.rate), days: ['gunluk', 'ayliq'].includes(d.pay) ? num(d.qty) : 0, amount: r2(num(d.amount)), fieldId: d.fieldId, module: d.module, note: d.note.trim() };
+    const WK = takeWork(d, d.pay, num(d.rate), a, worker(d.workerId));
+    const obj = { id: a.id || uid(), workId: WK.workId, work: WK.work, workerId: d.workerId, date: d.date || todayStr(), pay: d.pay, qty: num(d.qty), rate: num(d.rate), days: ['gunluk', 'ayliq'].includes(d.pay) ? num(d.qty) : 0, amount: r2(num(d.amount)), fieldId: d.fieldId, module: d.module, note: d.note.trim() };
     if (a.id) Object.assign(byId('accruals', a.id), obj); else DB.accruals.push(obj);
   });
   const form = MODAL.form, el = n => form.querySelector(`[name=${n}]`), set = (n, v) => { el(n).value = v === '' ? '' : String(v).replace('.', ','); };
   const labels = () => { const x = wp(el('pay').value); form.querySelector('#qtyL').textContent = x.q; form.querySelector('#rateL').textContent = x.r; form.querySelector('#amtH').textContent = el('pay').value === 'ayliq' ? 'Aylıq maaş, dəyişə bilərsiniz' : `${x.u} × qiymət, özü hesablanır, dəyişə bilərsiniz`; };
   const calc = () => { const r = num(el('rate').value), v = el('pay').value === 'ayliq' ? r : r2(num(el('qty').value) * r); set('amount', v > 0 ? v : ''); };
-  const payCh = () => { labels(); set('qty', el('pay').value === 'gunluk' ? 1 : ''); const w = worker(el('workerId').value); set('rate', w && w.pay === el('pay').value ? w.rate : ''); fieldHa(); calc(); };
+  const payCh = () => { labels(); set('qty', el('pay').value === 'gunluk' ? 1 : ''); const w = worker(el('workerId').value), t = workType(el('workId').value), pv = el('pay').value; set('rate', (t && t.unit === pv && priceOf(w, t)) || (w && w.pay === pv ? w.rate : '')); wkHint(); fieldHa(); calc(); };
   // hektara görə işdə sahə seçiləndə onun hektarı özü yazılır
+  const wkHint = () => { const t = workType(el('workId').value), w = worker(el('workerId').value); show(form, 'nwBox', el('workId').value === NEW_ID); form.querySelector('#wkH').textContent = el('workId').value === NEW_ID ? 'Yazdığınız ad, ölçü və qiymət siyahıda qalacaq' : t && !priceOf(w, t) ? 'Bu işin qiyməti hələ yoxdur. Aşağıda yazdığınız qiymət bu işçi üçün yadda qalacaq.' : ''; };
+  const workCh = () => { const t = workType(el('workId').value); if (t) el('pay').value = t.unit; else if (el('workId').value === NEW_ID && ['gunluk', 'ayliq'].includes(el('pay').value)) el('pay').value = 'hektar'; payCh(); };
   const fieldHa = () => { const f = field(el('fieldId').value); if (f && num(f.ha) && el('pay').value === 'hektar' && !num(el('qty').value)) set('qty', num(f.ha)); };
-  el('workerId').addEventListener('change', () => { const w = worker(el('workerId').value); if (w) { el('pay').value = WPAY[w.pay] ? w.pay : 'gunluk'; payCh(); } });
+  el('workerId').addEventListener('change', () => { const w = worker(el('workerId').value); if (!w) return; if (w.pay !== 'is' && !el('workId').value) el('pay').value = WPAY[w.pay] ? w.pay : 'gunluk'; else if (!el('workId').value) el('pay').value = 'hektar'; workCh(); });
+  el('workId').addEventListener('change', workCh);
   el('pay').addEventListener('change', payCh);
   el('fieldId').addEventListener('change', () => { if (el('pay').value === 'hektar' && !num(el('qty').value)) { fieldHa(); calc(); } });
   ['qty', 'rate'].forEach(n => el(n).addEventListener('input', calc));
-  labels(); if (isNew) calc();
+  labels(); wkHint(); if (isNew) calc();
 }
 A.newAccrual = ds => accrualForm(null, ds && ds.worker);
 A.edit_accrual = ds => accrualForm(Object.assign({}, byId('accruals', ds.id)));
