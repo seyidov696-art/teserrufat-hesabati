@@ -1065,10 +1065,10 @@ function stockQty(itemId, storeId) { return r2(DB.moves.filter(m => m.itemId ===
 
 function costLines(R) {
   const L = [];
-  DB.expenses.forEach(e => L.push({ date: e.date, cat: e.cat, amount: num(e.amount), fieldId: e.fieldId || '', module: e.module || 'taxil', note: (e.note || '') + (e.personId && person(e.personId) ? ' · ' + person(e.personId).name : '') + (e.pay === 'nisye' ? (expDebt(e) > 0.004 ? ' · nisyə, borc ' + fmt(expDebt(e)) : ' · nisyə, ödənib') : ''), src: 'Xərc', ref: e.id, kind: 'expense' }));
+  DB.expenses.forEach(e => L.push({ date: e.date, cat: e.cat, amount: num(e.amount), fieldId: e.fieldId || '', module: e.module || 'taxil', machineId: e.machineId || '', note: (e.machineId ? [(machine(e.machineId) || {}).name || 'Texnika', ...(e.parts || []).map(partTxt), e.note].filter(Boolean).join(' · ') : e.note || '') + (e.personId && person(e.personId) ? ' · ' + person(e.personId).name : '') + (e.pay === 'nisye' ? (expDebt(e) > 0.004 ? ' · nisyə, borc ' + fmt(expDebt(e)) : ' · nisyə, ödənib') : ''), src: 'Xərc', ref: e.id, kind: 'expense' }));
   DB.jobs.forEach(j => {
     const m = machine(j.machineId); const nm = m ? m.name : 'Texnika';
-    const base = { date: j.date, fieldId: j.fieldId || '', module: 'taxil', note: nm, src: 'Texnika', ref: j.id, kind: 'job' };
+    const base = { date: j.date, fieldId: j.fieldId || '', module: 'taxil', machineId: j.machineId, note: nm + (j.work ? ' · ' + j.work : ''), src: 'Texnika', ref: j.id, kind: 'job' };
     if (num(j.fuel) > 0) L.push(Object.assign({}, base, { cat: 'Yanacaq', amount: num(j.fuel) }));
     if (num(j.repair) > 0) L.push(Object.assign({}, base, { cat: 'Təmir', amount: num(j.repair) }));
     if (num(j.rent) > 0) L.push(Object.assign({}, base, { cat: 'Texnika icarəsi', amount: num(j.rent) }));
@@ -1397,7 +1397,7 @@ function pageHome() {
   return { title: 'Ümumi vəziyyət', sub: monthLabel(), body, actions: `<button type="button" class="btn pri" data-a="quickAdd">+ Yeni qeyd</button>` };
 }
 A.quickAdd = () => openModal('Nə yazmaq istəyirsiniz?', `<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-  ${[['newExpense', 'Xərc'], ['newSale', 'Satış'], ['newHarvest', 'Məhsul yığımı'], ['newJob', 'Texnika işi'], ['newAccrual', 'İşçi günü / maaş'], ['stockIn', 'Anbara giriş'], ['stockOut', 'Anbardan çıxış'], ['newIncome', 'Digər gəlir'], ['newPerson', 'Yeni şəxs (müştəri)']]
+  ${[['newExpense', 'Xərc'], ['newSale', 'Satış'], ['newHarvest', 'Məhsul yığımı'], ['newJob', 'Texnika işi'], ['newMachExp', 'Texnika xərci'], ['newAccrual', 'İşçi günü / maaş'], ['stockIn', 'Anbara giriş'], ['stockOut', 'Anbardan çıxış'], ['newIncome', 'Digər gəlir'], ['newPerson', 'Yeni şəxs (müştəri)']]
     .map(([a, t]) => `<button type="button" class="btn" style="height:52px;justify-content:center" data-a="${a}">${t}</button>`).join('')}</div>`, null);
 
 /* ---------- Sahələr ---------- */
@@ -1820,51 +1820,139 @@ A.del_move = ds => {
 /* ====== Texnika, işçilər, satış, xərclər, borclar, modullar ====== */
 
 /* ---------- Texnika ---------- */
-function machineStats(mid) {
-  const js = DB.jobs.filter(j => j.machineId === mid);
-  return { ha: sum(js, j => num(j.ha)), hours: sum(js, j => num(j.hours)), fuel: sum(js, j => num(j.fuel)), repair: sum(js, j => num(j.repair)), rent: sum(js, j => num(j.rent)), unpaid: sum(js.filter(j => num(j.rent) > 0 && !j.rentPaid), j => num(j.rent)), n: js.length };
+/* ---------- 🚜 Texnika kartı və texnikaya çəkilən xərclər ---------- */
+const DEF_WORKS = ['Yağ dəyişdik', 'Filtr dəyişdik', 'Təkər dəyişdik', 'Motor dəyişdik', 'Motor təmiri', 'Detal dəyişdik', 'Ehtiyat hissə aldıq', 'Akkumulyator dəyişdik', 'Usta haqqı', 'Yanacaq', 'Sığorta / texniki baxış', 'Digər'];
+const MACH_TYPES = ['Traktor', 'Kombayn', 'Yük maşını', 'Minik maşını', 'Səpin maşını', 'Çiləyici', 'Kotan', 'Qoşqu', 'Ekskavator'];
+const works = () => [...DEF_WORKS, ...((DB.settings.works || []).filter(w => !DEF_WORKS.includes(w)))];
+const machDriver = m => (m.driverId && worker(m.driverId) ? worker(m.driverId).name : m.driver) || '';
+const machModel = m => [m.type, m.brand, m.model, m.year, m.plate].filter(Boolean).join(' · ');
+const machOpt = m => m.name + (m.plate ? ' · ' + m.plate : '') + (m.kind === 'icare' ? ' (icarə)' : '');
+const partTxt = p => p.w + (p.n ? ': ' + p.n : '') + (num(p.q) ? ` × ${fmtN(p.q)}` : '');
+const expWhat = e => (e.parts || []).map(partTxt).join(', ') || e.note || e.cat;
+const isFuel = l => /yanacaq/i.test(l.cat), isRent = l => l.cat === 'Texnika icarəsi';
+function machineStats(mid, R) {
+  const js = DB.jobs.filter(j => j.machineId === mid && inRange(j.date, R)), L = costLines(R).filter(l => l.machineId === mid);
+  const fuel = sum(L.filter(isFuel), l => l.amount), rent = sum(L.filter(isRent), l => l.amount), total = sum(L, l => l.amount);
+  return { ha: sum(js, j => num(j.ha)), hours: sum(js, j => num(j.hours)), fuel, rent, repair: r2(total - fuel - rent), total, unpaid: sum(js.filter(j => num(j.rent) > 0 && !j.rentPaid), j => num(j.rent)), n: js.length };
 }
+function machExpTable(list, withName) {
+  return `<div class="tw"><table><thead><tr><th>Tarix</th>${withName ? '<th>Texnika</th>' : ''}<th>Nə etdik / nə dəyişdik</th><th>Kimdən / kimə</th><th>Sahə</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
+    ${list.map(e => `<tr><td>${fmtD(e.date)}</td>${withName ? `<td><a href="#" data-a="go" data-p="machine" data-id="${e.machineId}"><b>${esc((machine(e.machineId) || {}).name || '—')}</b></a></td>` : ''}<td>${(e.parts || []).map(p => `<div style="padding:2px 0"><b>${esc(p.w)}</b>${p.n ? ': ' + esc(p.n) : ''}${num(p.q) ? ` × ${fmtN(p.q)}` : ''}${num(p.a) ? ` <span style="color:var(--muted)">— ${fmt(p.a)}</span>` : ''}</div>`).join('') || `<b>${esc(e.cat)}</b>`}${e.note ? `<div style="font-size:13px;color:var(--muted)">${esc(e.note)}</div>` : ''}</td>
+      <td>${esc(expPersonName(e) || '—')}</td><td>${e.fieldId ? esc(fieldName(e.fieldId)) : '—'}</td><td class="n"><b>${fmt(e.amount)}</b>${expDebt(e) > 0.004 ? `<div><span class="tag debt">borc ${fmt(expDebt(e))}</span></div>` : ''}</td>${rowActs('expense', e.id)}</tr>`).join('')}</tbody></table></div>`;
+}
+function jobTable(jobs, withName) {
+  return `<div class="tw"><table><thead><tr><th>Tarix</th>${withName ? '<th>Texnika</th>' : ''}<th>İş</th><th>Sahə</th><th class="n">Ha / saat</th><th class="n">Yanacaq</th><th class="n">Təmir</th><th class="n">İcarə</th><th></th></tr></thead><tbody>
+    ${jobs.map(j => `<tr><td>${fmtD(j.date)}</td>${withName ? `<td>${esc((machine(j.machineId) || {}).name || '—')}</td>` : ''}<td>${esc(j.work || '—')}</td><td>${esc(fieldName(j.fieldId))}</td><td class="n">${fmtN(j.ha)} ha${num(j.hours) ? ' · ' + fmtN(j.hours) + ' s' : ''}</td><td class="n">${fmt(j.fuel)}</td><td class="n">${fmt(j.repair)}</td><td class="n">${num(j.rent) ? fmt(j.rent) + ' ' + (j.rentPaid ? '<span class="tag paid">ödənib</span>' : '<span class="tag debt">borc</span>') : '—'}</td>${rowActs('job', j.id)}</tr>`).join('')}</tbody></table></div>`;
+}
+const byDate = (a, b) => b.date.localeCompare(a.date);
 function pageMachines() {
-  const total = sum(costLines().filter(l => l.kind === 'job'), l => l.amount);
+  const total = sum(costLines().filter(l => l.machineId), l => l.amount);
   const block = kind => {
     const list = DB.machines.filter(m => m.kind === kind);
     if (!list.length) return `<div class="empty">${kind === 'oz' ? 'Öz texnikanız əlavə olunmayıb' : 'İcarə texnikası əlavə olunmayıb'}</div>`;
-    return `<div class="tw"><table><thead><tr><th>Texnika</th><th class="n">İşlədiyi</th><th class="n">Yanacaq</th><th class="n">Təmir</th>${kind === 'icare' ? '<th class="n">İcarə haqqı</th><th class="n">Ödənilməyib</th>' : ''}<th class="n">Cəmi xərc</th><th></th></tr></thead><tbody>
-      ${list.map(m => { const s = machineStats(m.id); return `<tr><td><b>${esc(m.name)}</b>${m.owner ? `<div style="font-size:12.5px;color:var(--muted)">Sahibi: ${esc(m.owner)}</div>` : ''}</td><td class="n">${fmtN(s.ha)} ha${s.hours ? ' · ' + fmtN(s.hours) + ' saat' : ''}</td><td class="n">${fmt(s.fuel)}</td><td class="n">${fmt(s.repair)}</td>${kind === 'icare' ? `<td class="n">${fmt(s.rent)}</td><td class="n ${s.unpaid ? 'neg' : ''}">${fmt(s.unpaid)}</td>` : ''}<td class="n"><b>${fmt(s.fuel + s.repair + s.rent)}</b></td>
-        <td class="acts no-print"><button type="button" class="btn sm" data-a="newJob" data-machine="${m.id}">+ İş yaz</button> <button type="button" class="icon-btn" data-a="edit_machine" data-id="${m.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_machine" data-id="${m.id}" aria-label="Sil">${ICON.del}</button></td></tr>`; }).join('')}
+    return `<div class="tw"><table><thead><tr><th>Texnika</th><th>Sürücü</th><th class="n">Yanacaq</th><th class="n">Təmir / hissə</th>${kind === 'icare' ? '<th class="n">İcarə haqqı</th>' : ''}<th class="n">Cəmi xərc</th><th></th></tr></thead><tbody>
+      ${list.map(m => { const s = machineStats(m.id), md = machModel(m); return `<tr><td><a href="#" data-a="go" data-p="machine" data-id="${m.id}"><b>${esc(m.name)}</b></a>${md ? `<div style="font-size:13px;color:var(--muted)">${esc(md)}</div>` : ''}${m.owner ? `<div style="font-size:13px;color:var(--muted)">Sahibi: ${esc(m.owner)}</div>` : ''}</td><td>${esc(machDriver(m) || '—')}</td><td class="n">${fmt(s.fuel)}</td><td class="n">${fmt(s.repair)}</td>${kind === 'icare' ? `<td class="n">${fmt(s.rent)}${s.unpaid ? `<div><span class="tag debt">borc ${fmt(s.unpaid)}</span></div>` : ''}</td>` : ''}<td class="n"><b>${fmt(s.total)}</b></td>
+        <td class="acts no-print"><button type="button" class="btn sm" data-a="go" data-p="machine" data-id="${m.id}">Aç</button> <button type="button" class="btn sm pri" data-a="newExpense" data-machine="${m.id}">+ Xərc</button> <button type="button" class="icon-btn" data-a="edit_machine" data-id="${m.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_machine" data-id="${m.id}" aria-label="Sil">${ICON.del}</button></td></tr>`; }).join('')}
     </tbody></table></div>`;
   };
-  const jobs = DB.jobs.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const ex = DB.expenses.filter(e => e.machineId).sort(byDate), jobs = DB.jobs.slice().sort(byDate);
   return {
-    title: 'Texnika', sub: 'Öz və icarə texnikası',
-    actions: `<button type="button" class="btn" data-a="newMachine">+ Texnika əlavə et</button><button type="button" class="btn pri" data-a="newJob">+ İş yaz</button>`,
+    title: 'Texnika', sub: 'Hər texnika, sürücüsü və ona çəkilən xərc',
+    actions: `<button type="button" class="btn" data-a="newMachine">+ Texnika əlavə et</button><button type="button" class="btn" data-a="newJob">+ İş yaz</button><button type="button" class="btn pri" data-a="newExpense" data-machine="?">+ Texnika xərci</button>`,
     body: `<div class="card pad stat" style="max-width:340px;background:#B5541C;border-color:#B5541C;color:#fff"><div class="l" style="color:#fff">Texnikaya ümumi xərc</div><div class="v">${fmt(total)}</div></div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3><span class="tag own">Öz</span> Öz texnika</h3></div>${block('oz')}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3><span class="tag rent">İcarə</span> İcarə texnika</h3></div>${block('icare')}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Texnika xərcləri: nə etdik, nə dəyişdik</h3></div>${ex.length ? machExpTable(ex, true) : '<div class="empty">Hələ yazılmayıb. Yağ, təkər, detal dəyişəndə <b>+ Texnika xərci</b> basın.</div>'}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>İş qeydləri</h3></div>
-      ${jobs.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Texnika</th><th>Sahə</th><th class="n">Ha / saat</th><th class="n">Yanacaq</th><th class="n">Təmir</th><th class="n">İcarə</th><th></th></tr></thead><tbody>
-      ${jobs.map(j => `<tr><td>${fmtD(j.date)}</td><td>${esc((machine(j.machineId) || {}).name || '—')}</td><td>${esc(fieldName(j.fieldId))}</td><td class="n">${fmtN(j.ha)} ha${num(j.hours) ? ' · ' + fmtN(j.hours) + ' s' : ''}</td><td class="n">${fmt(j.fuel)}</td><td class="n">${fmt(j.repair)}</td><td class="n">${num(j.rent) ? fmt(j.rent) + ' ' + (j.rentPaid ? '<span class="tag paid">ödənib</span>' : '<span class="tag debt">borc</span>') : '—'}</td>${rowActs('job', j.id)}</tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">İş yazılmayıb. Texnika sahədə işləyəndə <b>+ İş yaz</b> basın — xərc avtomatik həmin sahəyə yazılır.</div>'}</div>`
+      ${jobs.length ? jobTable(jobs, true) : '<div class="empty">İş yazılmayıb. Texnika sahədə işləyəndə <b>+ İş yaz</b> basın — xərc avtomatik həmin sahəyə yazılır.</div>'}</div>`
+  };
+}
+function pageMachine() {
+  const m = machine(VIEW.p.id); if (!m) { VIEW.page = 'machines'; return pageMachines(); }
+  const { R, label } = periodOf('all'), s = machineStats(m.id, R), per = VIEW.p.per || 'all';
+  const ex = DB.expenses.filter(e => e.machineId === m.id && inRange(e.date, R)).sort(byDate), jobs = DB.jobs.filter(j => j.machineId === m.id && inRange(j.date, R)).sort(byDate);
+  // nəyə nə qədər: yazılan işlər üzrə, qalanı kateqoriya üzrə
+  const by = {}, add = (k, a) => { if (a) by[k] = r2((by[k] || 0) + a); };
+  ex.forEach(e => { const p = sum(e.parts || [], x => num(x.a)); (e.parts || []).forEach(x => add(x.w, num(x.a))); add((e.parts || []).length === 1 && !p ? e.parts[0].w : e.cat, r2(num(e.amount) - p)); });
+  jobs.forEach(j => { add('Yanacaq', num(j.fuel)); add('Təmir', num(j.repair)); add('Texnika icarəsi', num(j.rent)); });
+  const kv = (k, v) => v ? `<div class="kv"><span>${k}</span> <b>${esc(v)}</b></div>` : '';
+  const dt = 'height:38px;border-radius:10px;border:1px solid #CFCABB;padding:0 8px';
+  return {
+    title: esc(m.name), navId: 'machines', sub: m.kind === 'icare' ? 'İcarə texnika' : 'Öz texnikam',
+    actions: `<button type="button" class="btn" data-a="go" data-p="machines">← Texnika</button><button type="button" class="btn" data-a="edit_machine" data-id="${m.id}">Düzəliş</button><button type="button" class="btn" data-a="print">PDF / Çap</button><button type="button" class="btn" data-a="newJob" data-machine="${m.id}">+ İş yaz</button><button type="button" class="btn pri" data-a="newExpense" data-machine="${m.id}">+ Xərc yaz</button>`,
+    body: `<div class="card pad pinfo" style="display:flex;flex-wrap:wrap;gap:8px 28px">${kv('Növü', m.type)}${kv('Marka', m.brand)}${kv('Model', m.model)}${kv('İli', m.year)}${kv('Nömrəsi', m.plate)}<div class="kv"><span>Sürücü</span> <b>${esc(machDriver(m) || 'yazılmayıb')}</b></div><div class="kv"><span>Sahibi</span> <b>${esc(m.owner || (m.kind === 'icare' ? 'yazılmayıb' : 'Özümüz'))}</b></div>${kv('Qeyd', m.note)}</div>
+    <div class="chips no-print" style="margin:14px 0">${[['month', 'Bu ay'], ['year', 'Bu il'], ['all', 'Hamısı'], ['custom', 'Tarix seç']].map(([v, t]) => chip('per', v, t, per)).join('')}</div>
+    ${per === 'custom' ? `<div class="row no-print" style="margin-bottom:14px"><input type="date" data-change="f:pfrom" value="${esc(VIEW.p.pfrom || '')}" style="${dt}"><input type="date" data-change="f:pto" value="${esc(VIEW.p.pto || '')}" style="${dt}"></div>` : ''}
+    <div class="grid g4"><div class="card pad stat dark"><div class="l">Cəmi xərc · ${esc(label)}</div><div class="v">${fmt(s.total)}</div></div><div class="card pad stat"><div class="l">Təmir və ehtiyat hissə</div><div class="v">${fmt(s.repair)}</div></div><div class="card pad stat"><div class="l">Yanacaq</div><div class="v">${fmt(s.fuel)}</div></div>
+      ${m.kind === 'icare' ? `<div class="card pad stat"><div class="l">İcarə haqqı</div><div class="v">${fmt(s.rent)}</div></div>` : ''}<div class="card pad stat"><div class="l">İşlədiyi</div><div class="v">${fmtN(s.ha)} ha${s.hours ? ' · ' + fmtN(s.hours) + ' saat' : ''}</div></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Nəyə nə qədər xərcləmişik</h3></div>${Object.keys(by).length ? `<div class="tw"><table><tbody>${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n"><b>${fmt(v)}</b></td><td class="n">${s.total ? Math.round(v / s.total * 100) : 0}%</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Xərc yoxdur</div>'}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Nə etdik, nə dəyişdik (${ex.length})</h3></div>${ex.length ? machExpTable(ex) : '<div class="empty">Hələ yazılmayıb</div>'}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>İş qeydləri (${jobs.length})</h3></div>${jobs.length ? jobTable(jobs) : '<div class="empty">İş yazılmayıb</div>'}</div>`
   };
 }
 function machineForm(m) {
   m = m || { kind: 'oz' };
+  const drv = m.driverId && worker(m.driverId) ? m.driverId : m.driver ? NEW_ID : '';
   openModal(m.id ? 'Texnikanı dəyiş' : 'Yeni texnika', `<div class="form">
-    ${F('Adı', 'name', inp('name', m.name, 'text', 'placeholder="Məs: Traktor MTZ-82, Kombayn"'), 'full')}
-    ${F('Növ', 'kind', sel('kind', opts([{ v: 'oz', t: 'Öz texnikam' }, { v: 'icare', t: 'İcarə' }], m.kind)))}
-    ${F('Sahibi (icarədirsə)', 'owner', inp('owner', m.owner))}
+    ${F('Adı', 'name', inp('name', m.name, 'text', 'placeholder="Özünüz necə deyirsinizsə. Məs: Böyük traktor" autocomplete="off"'), 'full')}
+    ${F('Növü', 'type', inp('type', m.type, 'text', 'list="mtypes" placeholder="Traktor, kombayn…" autocomplete="off"') + `<datalist id="mtypes">${MACH_TYPES.map(t => `<option value="${t}">`).join('')}</datalist>`)}
+    ${F('Marka', 'brand', inp('brand', m.brand, 'text', 'placeholder="Məs: John Deere" autocomplete="off"'))}
+    ${F('Model', 'model', inp('model', m.model, 'text', 'placeholder="Məs: 6155M" autocomplete="off"'))}
+    ${F('Buraxılış ili', 'year', inp('year', m.year, 'text', 'inputmode="numeric" autocomplete="off"'))}
+    ${F('Dövlət nömrəsi', 'plate', inp('plate', m.plate, 'text', 'autocomplete="off"'))}
+    ${F('Kimindir', 'kind', sel('kind', opts([{ v: 'oz', t: 'Özümüzün' }, { v: 'icare', t: 'İcarə' }], m.kind)))}
+    ${F('Sahibi', 'owner', inp('owner', m.owner, 'text', 'autocomplete="off"'))}
+    ${F('Sürücü (hansı işçi sürür)', 'driverId', sel('driverId', opts([...DB.workers.map(w => ({ v: w.id, t: w.name + (w.role ? ' · ' + w.role : '') })), { v: NEW_ID, t: '✏️ Siyahıda yoxdur, adını yazım…' }], drv, '— seçilməyib —')))}
+    <div id="drvBox" class="full hidden">${F('Sürücünün adı', 'driver', inp('driver', m.driver, 'text', 'placeholder="Ad, soyad" autocomplete="off"'))}</div>
+    ${F('Qeyd', 'note', inp('note', m.note), 'full')}
   </div>`, d => {
     if (!d.name.trim()) return 'Adını yazın.';
-    const obj = { id: m.id || uid(), name: d.name.trim(), kind: d.kind, owner: d.owner.trim() };
+    if (DB.machines.some(x => x.id !== m.id && normName(x.name) === normName(d.name))) return 'Bu adda texnika artıq var. Fərqləndirmək üçün başqa ad yazın.';
+    if (d.driverId === NEW_ID && !d.driver.trim()) return 'Sürücünün adını yazın.';
+    const t = k => String(d[k] || '').trim(), man = d.driverId === NEW_ID;
+    const obj = { id: m.id || uid(), name: t('name'), type: t('type'), brand: t('brand'), model: t('model'), year: t('year'), plate: t('plate'), kind: d.kind, owner: t('owner'), driverId: man ? '' : d.driverId, driver: man ? t('driver') : '', note: t('note') };
     if (m.id) Object.assign(machine(m.id), obj); else DB.machines.push(obj);
-  });
+  }, { onInput: f => show(f, 'drvBox', fv(f, 'driverId') === NEW_ID) });
 }
 A.newMachine = () => machineForm();
 A.edit_machine = ds => machineForm(Object.assign({}, machine(ds.id)));
 A.del_machine = ds => {
-  if (DB.jobs.some(j => j.machineId === ds.id)) return openModal('Silmək olmur', '<p style="margin:0">Bu texnikanın iş qeydləri var. Əvvəl onları silin.</p>', null);
+  if (DB.jobs.some(j => j.machineId === ds.id) || DB.expenses.some(e => e.machineId === ds.id)) return openModal('Silmək olmur', '<p style="margin:0">Bu texnikanın iş və ya xərc qeydləri var. Əvvəl onları silin.</p>', null);
   confirmBox(`<b>${esc(machine(ds.id).name)}</b> silinsin?`, () => { DB.machines = DB.machines.filter(x => x.id !== ds.id); });
 };
+// xərc formasında texnikaya görülən işlərin sətirləri
+function mwRow(k, p) {
+  p = p || {}; const l = works(); if (p.w && !l.includes(p.w)) l.push(p.w);
+  return `<div class="hvp mwp" data-k="${k}"><div class="form">${F('Nə etdik', 'mw_' + k, sel('mw_' + k, opts([...l.map(w => ({ v: w, t: w })), { v: NEW_ID, t: '➕ Başqa iş yaz…' }], p.w || '', '— seçin —')))}
+    ${F('Hansı detal, adı', 'mn_' + k, inp('mn_' + k, p.n, 'text', 'placeholder="Məs: yağ filtri, arxa təkər" autocomplete="off"'))}
+    <div class="full hidden" id="mw_${k}New">${F('İşin adı', `mw_${k}Nm`, inp(`mw_${k}Nm`, '', 'text', 'placeholder="Məs: Kəmər dəyişdik" autocomplete="off"'))}</div>
+    ${F('Say / miqdar', 'mq_' + k, numInp('mq_' + k, p.q || ''))}
+    <div class="fld"><label for="f_ma_${k}">Buna gedən pul, ₼</label><div class="qrow">${numInp('ma_' + k, p.a || '')}<button type="button" class="icon-btn hvx" data-a="mwDel" data-keep="1" data-k="${k}" aria-label="Bu işi sil">${ICON.x}</button></div></div></div></div>`;
+}
+function mwSync(form) {
+  const on = fv(form, 'module') === 'texnika', els = [...form.querySelectorAll('.mwp')], am = form.querySelector('[name=amount]');
+  show(form, 'machBox', on); show(form, 'newMBox', on && fv(form, 'machineId') === NEW_ID);
+  els.forEach(e => { placeSync(form, 'mw_' + e.dataset.k); e.querySelector('.hvx').style.display = els.length > 1 ? '' : 'none'; });
+  const s = on ? sum(els, e => num(fv(form, 'ma_' + e.dataset.k))) : 0;
+  if (s > 0) { am.value = String(s).replace('.', ','); am.readOnly = true; am.style.background = '#F2EFE6'; } else if (am.readOnly) { am.readOnly = false; am.style.background = ''; am.value = ''; }
+  show(form, 'amHint', s > 0);
+  const c = form.querySelector('[name=cat]');
+  if (on && form.dataset.was !== '1' && form.dataset.fresh === '1' && c.value === DB.settings.expenseCats[0] && DB.settings.expenseCats.includes('Təmir')) c.value = 'Təmir';
+  form.dataset.was = on ? '1' : '';
+}
+function mwRead(d, form) {
+  const out = [];
+  for (const e of form.querySelectorAll('.mwp')) {
+    const k = e.dataset.k, g = x => String(d[x + '_' + k] || '').trim(), any = g('mn') || g('mq') || g('ma');
+    let w = d['mw_' + k];
+    if (!w) { if (any) return 'Texnikaya nə etdiyinizi seçin.'; continue; }
+    if (w === NEW_ID) { w = String(d[`mw_${k}Nm`] || '').trim(); if (!w) return 'İşin adını yazın.'; const ex = works().find(x => normName(x) === normName(w)); w = ex || w; }
+    out.push({ w, n: g('mn'), q: num(g('mq')), a: num(g('ma')) });
+  }
+  return out;
+}
+A.mwAdd = () => { if (!MODAL) return; const f = MODAL.form, b = f.querySelector('#mwRows'), k = +b.dataset.next; b.dataset.next = k + 1; b.insertAdjacentHTML('beforeend', mwRow(k)); mwSync(f); f.querySelector(`[name="mw_${k}"]`).focus(); };
+A.mwDel = ds => { if (!MODAL) return; const e = MODAL.form.querySelector(`.mwp[data-k="${ds.k}"]`); if (e) e.remove(); mwSync(MODAL.form); };
 function jobForm(j, preMachine) {
   if (!DB.machines.length) return openModal('Əvvəl texnika lazımdır', '<p style="margin:0">Əvvəlcə <b>+ Texnika əlavə et</b> ilə texnikanı yazın.</p>', null);
   j = j || { date: todayStr(), machineId: preMachine || '' };
@@ -2000,7 +2088,7 @@ function filterBar(o) {
   const mods = MODULES.filter(m => m.id !== 'material' && (o.modUsed || []).includes(m.id));
   const selS = 'height:40px;border-radius:10px;border:1px solid #CFCABB;padding:0 10px;background:#fff;max-width:100%';
   return `<div class="fbar no-print">
-    ${o.mod ? '' : `<div class="chips">${chip('fmod', '', 'Hamısı', fmod)}${mods.map(m => chip('fmod', m.id, m.name, fmod)).join('')}</div>`}
+    ${o.mod ? '' : `<div class="chips">${chip('fmod', '', 'Hamısı', fmod)}${mods.map(m => chip('fmod', m.id, m.name, fmod)).join('')}${o.tex ? chip('fmod', 'texnika', 'Texnika', fmod) : ''}</div>`}
     <div class="chips">${[['today', 'Bu gün'], ['week', 'Bu həftə'], ['month', 'Bu ay'], ['year', 'Bu il'], ['all', 'Hamısı'], ['custom', 'Tarix seç']].map(([v, t]) => chip('per', v, t, per)).join('')}</div>
     ${per === 'custom' ? `<div class="row" style="gap:8px"><input type="date" data-change="f:pfrom" value="${esc(VIEW.p.pfrom || '')}" style="${selS}"><input type="date" data-change="f:pto" value="${esc(VIEW.p.pto || '')}" style="${selS}"></div>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap">${o.extra || ''}<input type="search" data-change="f:q" value="${esc(VIEW.p.q || '')}" placeholder="${o.qph}" style="${selS};flex:1;min-width:160px"></div>
@@ -2130,24 +2218,27 @@ A.del_income = ds => confirmBox('Bu gəlir silinsin?', () => { DB.incomes = DB.i
 function pageExpenses(mod) {
   const fmod = mod || VIEW.p.fmod || '', { R, label } = periodOf('month'), q = normName(VIEW.p.q || '');
   const allL = costLines();
-  let lines = allL.filter(l => (!fmod || l.module === fmod) && inRange(l.date, R) && (!VIEW.p.fcat || l.cat === VIEW.p.fcat) && (!q || normName(l.cat + ' ' + (l.note || '') + ' ' + fieldName(l.fieldId)).includes(q)));
+  let lines = allL.filter(l => (!fmod || (fmod === 'texnika' ? l.machineId : l.module === fmod)) && (!VIEW.p.fmach || l.machineId === VIEW.p.fmach) && inRange(l.date, R) && (!VIEW.p.fcat || l.cat === VIEW.p.fcat) && (!q || normName(l.cat + ' ' + (l.note || '') + ' ' + fieldName(l.fieldId)).includes(q)));
   const srt = VIEW.p.sort || 'dd';
   lines.sort((a, b) => srt === 'da' ? a.date.localeCompare(b.date) : srt === 'ad' ? b.amount - a.amount : srt === 'aa' ? a.amount - b.amount : b.date.localeCompare(a.date));
   const cats = [...new Set(allL.map(l => l.cat))].sort((a, b) => a.localeCompare(b, 'az')).map(c => ({ v: c, t: c }));
   const selS = 'height:40px;border-radius:10px;border:1px solid #CFCABB;padding:0 10px;background:#fff';
   const extra = `<select data-change="f:fcat" style="${selS}">${opts(cats, VIEW.p.fcat || '', 'Bütün kateqoriyalar')}</select>
+    ${DB.machines.length ? `<select data-change="f:fmach" style="${selS}">${opts(DB.machines.map(m => ({ v: m.id, t: machOpt(m) })), VIEW.p.fmach || '', 'Bütün texnikalar')}</select>` : ''}
     <select data-change="f:sort" style="${selS}">${opts([{ v: 'dd', t: 'Yeni → köhnə' }, { v: 'da', t: 'Köhnə → yeni' }, { v: 'ad', t: 'Məbləğ: çox → az' }, { v: 'aa', t: 'Məbləğ: az → çox' }], srt)}</select>`;
   const modUsed = [...new Set(allL.map(l => l.module))];
   const total = sum(lines, l => l.amount);
-  const byCat = {}, byMod = {}; lines.forEach(l => { byCat[l.cat] = r2((byCat[l.cat] || 0) + l.amount); byMod[l.module] = r2((byMod[l.module] || 0) + l.amount); });
+  const byCat = {}, byMod = {}; lines.forEach(l => { byCat[l.cat] = r2((byCat[l.cat] || 0) + l.amount); const mk = l.machineId ? 'texnika' : l.module; byMod[mk] = r2((byMod[mk] || 0) + l.amount); });
+  const byMach = {}; lines.forEach(l => { if (l.machineId) { const n = (machine(l.machineId) || {}).name || '—'; byMach[n] = r2((byMach[n] || 0) + l.amount); } });
   const rows = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n"><b>${fmt(v)}</b></td><td class="n">${total ? Math.round(v / total * 100) : 0}%</td></tr>`).join('') || '<tr><td class="empty">—</td></tr>';
-  const html = `${filterBar({ mod, defPer: 'month', modUsed, extra, qph: 'Axtar: qeyd, kateqoriya, sahə' })}
-    <div class="print-only" style="margin-bottom:8px">Dövr: ${esc(label)}${fmod ? ' · ' + esc(modName(fmod)) : ''}</div>
+  const html = `${filterBar({ mod, defPer: 'month', modUsed, extra, tex: allL.some(l => l.machineId), qph: 'Axtar: detal, texnika, qeyd' })}
+    <div class="print-only" style="margin-bottom:8px">Dövr: ${esc(label)}${fmod ? ' · ' + esc(fmod === 'texnika' ? 'Texnika' : modName(fmod)) : ''}</div>
     <div class="grid g2"><div class="card pad stat" style="background:#A23B32;border-color:#A23B32;color:#fff"><div class="l" style="color:#fff">${esc(label)} · cəmi xərc (${lines.length} qeyd)</div><div class="v">${fmt(total)}</div></div>
     <div class="card"><div class="card-h"><h3>Kateqoriyalar üzrə</h3></div><div class="tw"><table><tbody>${rows(byCat)}</tbody></table></div></div></div>
-    ${!mod && Object.keys(byMod).length > 1 ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Bölmələr üzrə</h3></div><div class="tw"><table><tbody>${rows(Object.fromEntries(Object.entries(byMod).map(([k, v]) => [modName(k), v])))}</tbody></table></div></div>` : ''}
+    ${!mod && Object.keys(byMod).length > 1 ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Bölmələr üzrə</h3></div><div class="tw"><table><tbody>${rows(Object.fromEntries(Object.entries(byMod).map(([k, v]) => [k === 'texnika' ? 'Texnika' : modName(k), v])))}</tbody></table></div></div>` : ''}
+    ${Object.keys(byMach).length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Texnikalar üzrə</h3></div><div class="tw"><table><tbody>${rows(byMach)}</tbody></table></div></div>` : ''}
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Xərc qeydləri (${lines.length})</h3>${mod ? `<button type="button" class="btn sm no-print" data-a="newExpense" data-module="${mod}">+ Xərc</button>` : ''}</div>${lines.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Kateqoriya</th><th>Sahə</th><th>Bölmə</th><th>Qeyd</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
-    ${lines.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(fieldName(l.fieldId))}</td><td>${modName(l.module)}</td><td>${esc(l.note)}${l.kind !== 'expense' ? ` <span class="tag">${esc(l.src)}</span>` : ''}</td><td class="n"><b>${fmt(l.amount)}</b></td>${l.kind === 'expense' ? rowActs('expense', l.ref) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">' + esc(l.src) + ' bölməsindən</td>'}</tr>`).join('')}
+    ${lines.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(fieldName(l.fieldId))}</td><td>${l.machineId ? 'Texnika' : modName(l.module)}</td><td>${esc(l.note)}${l.kind !== 'expense' ? ` <span class="tag">${esc(l.src)}</span>` : ''}</td><td class="n"><b>${fmt(l.amount)}</b></td>${l.kind === 'expense' ? rowActs('expense', l.ref) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">' + esc(l.src) + ' bölməsindən</td>'}</tr>`).join('')}
     </tbody><tfoot><tr><td colspan="5">Cəmi</td><td class="n">${fmt(total)}</td><td></td></tr></tfoot></table></div>` : '<div class="empty">Seçilən süzgəcə uyğun xərc yoxdur</div>'}</div>`;
   if (mod) return html;
   return { title: 'Xərclər', sub: 'Texnika və işçi xərcləri də buraya avtomatik düşür', actions: `<button type="button" class="btn" data-a="print">🖨 Çap / PDF</button><button type="button" class="btn pri" data-a="newExpense">+ Xərc əlavə et</button>`, body: html };
@@ -2155,28 +2246,43 @@ function pageExpenses(mod) {
 function expenseForm(e, pre) {
   pre = pre || {};
   e = e || { date: todayStr(), fieldId: pre.field || '', module: pre.module || 'taxil', cat: DB.settings.expenseCats[0] };
-  openModal(e.id ? 'Xərci dəyiş' : 'Yeni xərc', `<div class="form">
+  const mach = !!(e.machineId || pre.machine), parts = (e.parts || []).length ? e.parts : [null];
+  openModal(e.id ? 'Xərci dəyiş' : mach ? 'Texnika xərci' : 'Yeni xərc', `<div class="form">
     ${F('Tarix', 'date', inp('date', e.date, 'date'))}
-    ${F('Məbləğ, ₼', 'amount', numInp('amount', e.amount))}
+    <div class="fld">${lbl('Məbləğ, ₼', 'amount')}${numInp('amount', e.amount)}<div class="hint hidden" id="amHint">Aşağıdakı işlərin cəmi</div></div>
     ${F('Kateqoriya', 'cat', sel('cat', catOpts(e.cat)), '', 'Yeni kateqoriya: Ayarlar bölməsində')}
-    ${F('Bölmə', 'module', sel('module', modOpts(e.module, ['taxil', 'ferma', 'findiq', 'derman'])))}
+    ${F('Bölmə', 'module', sel('module', modOpts(mach ? '' : e.module, ['taxil', 'ferma', 'findiq', 'derman']) + `<option value="texnika"${mach ? ' selected' : ''}>🚜 Texnika</option>`))}
+    <div id="machBox" class="full hidden">${F('Hansı texnika', 'machineId', sel('machineId', opts([...DB.machines.map(m => ({ v: m.id, t: machOpt(m) })), { v: NEW_ID, t: '➕ Yeni texnika aç…' }], e.machineId || (pre.machine === '?' ? '' : pre.machine) || '', '— seçin —')))}
+      <div id="newMBox" class="hidden" style="margin-top:14px">${F('Yeni texnikanın adı', 'newMach', inp('newMach', '', 'text', 'placeholder="Məs: Böyük traktor" autocomplete="off"'), '', 'Markasını, modelini, sürücüsünü sonra Texnika bölməsində yazarsınız')}</div>
+      <h3 style="margin:18px 0 10px">Nə etdik, nə dəyişdik?</h3><div id="mwRows" data-next="${parts.length}">${parts.map((p, k) => mwRow(k, p)).join('')}</div>
+      <button type="button" class="btn" data-a="mwAdd" data-keep="1" style="width:100%;justify-content:center;border-style:dashed">+ Əlavə et</button></div>
     ${F('Sahə', 'fieldId', sel('fieldId', fieldOpts(e.fieldId)), 'full')}
     ${F('Qeyd', 'note', inp('note', e.note, 'text', 'placeholder="Məs: 5 t toxum"'), 'full')}
     ${personPicker('Kimdən alınıb / kimə ödənilib', e.personId || '', '— şəxs yazılmayıb —')}
     ${F('Ödəniş', 'pay', sel('pay', opts(Object.entries(PAYTYPES).map(([v, t]) => ({ v, t })), e.pay || 'nagd')))}
     <div id="paidBox" class="full">${F('İndi ödənilən hissə, ₼ (nisyədə)', 'paidNow', numInp('paidNow', e.paidNow))}</div>
-  </div>`, d => {
+  </div>`, (d, form) => {
+    const tex = d.module === 'texnika'; let parts = [];
+    if (tex) {
+      if (!d.machineId) return 'Hansı texnika olduğunu seçin.';
+      if (d.machineId === NEW_ID) { if (!d.newMach.trim()) return 'Yeni texnikanın adını yazın.'; if (DB.machines.some(m => normName(m.name) === normName(d.newMach))) return 'Bu adda texnika artıq var, siyahıdan seçin.'; }
+      parts = mwRead(d, form); if (typeof parts === 'string') return parts;
+    }
     if (num(d.amount) <= 0) return 'Məbləği yazın.';
     if (d.pay === 'nisye' && !d.personId) return 'Nisyə alışda kimdən alındığını seçin.';
     if (d.pay === 'nisye' && num(d.paidNow) > num(d.amount)) return 'İndi ödənilən hissə məbləğdən çox ola bilməz.';
     const P = resolvePerson(d); if (typeof P === 'string') return P;
-    const obj = { id: e.id || uid(), date: d.date || todayStr(), amount: num(d.amount), cat: d.cat, module: d.module, fieldId: d.fieldId, note: d.note.trim(), personId: P.id, pay: d.pay, paidNow: d.pay === 'nisye' ? num(d.paidNow) : 0 };
+    let machineId = tex ? d.machineId : '';
+    if (machineId === NEW_ID) { machineId = uid(); DB.machines.push({ id: machineId, name: d.newMach.trim(), kind: 'oz', owner: '' }); }
+    const nw = parts.map(p => p.w).filter(w => !works().includes(w)); if (nw.length) DB.settings.works = [...(DB.settings.works || []), ...new Set(nw)];
+    const obj = { id: e.id || uid(), machineId, parts, date: d.date || todayStr(), amount: num(d.amount), cat: d.cat, module: tex ? e.module || 'taxil' : d.module, fieldId: d.fieldId, note: d.note.trim(), personId: P.id, pay: d.pay, paidNow: d.pay === 'nisye' ? num(d.paidNow) : 0 };
     if (e.id) Object.assign(byId('expenses', e.id), obj); else DB.expenses.push(obj);
     DB.ppays = DB.ppays.filter(x => !(x.expId === obj.id && (x.initial || d.pay !== 'nisye')));
     if (d.pay === 'nisye' && num(d.paidNow) > 0) DB.ppays.push({ id: uid(), expId: obj.id, date: obj.date, amount: num(d.paidNow), initial: true });
-  }, { onInput: form => { show(form, 'paidBox', fv(form, 'pay') === 'nisye'); show(form, 'newPBox', fv(form, 'personId') === '__new'); } });
+  }, { onInput: form => { form.dataset.fresh = e.id ? '' : '1'; mwSync(form); show(form, 'paidBox', fv(form, 'pay') === 'nisye'); show(form, 'newPBox', fv(form, 'personId') === '__new'); } });
 }
-A.newExpense = ds => expenseForm(null, ds ? { field: ds.field, module: ds.module } : {});
+A.newExpense = ds => expenseForm(null, ds ? { field: ds.field, module: ds.module, machine: ds.machine } : {});
+A.newMachExp = () => expenseForm(null, { machine: '?' });
 A.edit_expense = ds => expenseForm(Object.assign({}, byId('expenses', ds.id)));
 A.del_expense = ds => confirmBox('Bu xərc silinsin?', () => { DB.expenses = DB.expenses.filter(x => x.id !== ds.id); DB.ppays = DB.ppays.filter(x => x.expId !== ds.id); });
 
@@ -2198,7 +2304,7 @@ function pageDebts() {
       ${rents.map(j => { const m = machine(j.machineId) || {}; return `<tr><td><b>${esc(m.owner || m.name || '—')}</b></td><td>İcarə: ${esc(m.name || '')} · ${esc(fieldName(j.fieldId))} · ${fmtD(j.date)}</td><td class="n neg"><b>${fmt(j.rent)}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="payRent" data-id="${j.id}">Ödənildi</button></td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty">Borcunuz yoxdur</div>'}</div>
     ${supplierDebts().length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Nisyə alışlar — təchizatçılara borcunuz</h3></div><div class="tw"><table><thead><tr><th>Tarix</th><th>Kimdən</th><th>Nə</th><th class="n">Cəmi</th><th class="n">Ödənib</th><th class="n">Borc</th><th></th></tr></thead><tbody>
-      ${supplierDebts().map(e => `<tr><td>${fmtD(e.date)}</td><td>${e.personId ? `<a href="#" data-a="go" data-p="person" data-id="${e.personId}"><b>${esc(expPersonName(e))}</b></a>` : '—'}</td><td>${esc(e.note || e.cat)}</td><td class="n">${fmt(e.amount)}</td><td class="n">${fmt(expPaid(e))}</td><td class="n neg"><b>${fmt(expDebt(e))}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="newPPay" data-id="${e.id}">Ödəniş et</button></td></tr>`).join('')}
+      ${supplierDebts().map(e => `<tr><td>${fmtD(e.date)}</td><td>${e.personId ? `<a href="#" data-a="go" data-p="person" data-id="${e.personId}"><b>${esc(expPersonName(e))}</b></a>` : '—'}</td><td>${esc((e.machineId && machine(e.machineId) ? machine(e.machineId).name + ' · ' : '') + expWhat(e))}</td><td class="n">${fmt(e.amount)}</td><td class="n">${fmt(expPaid(e))}</td><td class="n neg"><b>${fmt(expDebt(e))}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="newPPay" data-id="${e.id}">Ödəniş et</button></td></tr>`).join('')}
       </tbody></table></div></div>` : ''}
     ${DB.spays.length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Alınan ödənişlər (nisyə)</h3></div><div class="tw"><table><tbody>
       ${DB.spays.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => { const s = byId('sales', p.saleId) || {}; return `<tr><td>${fmtD(p.date)}</td><td>${esc(saleBuyer(s) || '—')}</td><td>${p.initial ? 'Satış zamanı' : 'Sonradan'}</td><td>${esc(cashName(p.cashId))}</td><td class="n pos"><b>${fmt(p.amount)}</b></td>${p.initial ? '<td></td>' : rowActs('spay', p.id, true)}</tr>`; }).join('')}
@@ -2475,7 +2581,7 @@ function personLedger(pid) {
   DB.expenses.filter(e => e.personId === pid).forEach(e => {
     const t = num(e.amount);
     const atBuy = e.pay === 'nisye' ? sum(DB.ppays.filter(p => p.expId === e.id && p.initial), p => num(p.amount)) : t;
-    ev.push({ date: e.date, seq: seq(e.id), kind: 'buy', desc: `Alış: ${e.note || e.cat}`, tag: PAYTYPES[e.pay || 'nagd'], sale: 0, recv: 0, buy: t, paid: r2(atBuy), left: r2(-(t - atBuy)) });
+    ev.push({ date: e.date, seq: seq(e.id), kind: 'buy', desc: `Alış: ${expWhat(e)}`, tag: PAYTYPES[e.pay || 'nagd'], sale: 0, recv: 0, buy: t, paid: r2(atBuy), left: r2(-(t - atBuy)) });
   });
   DB.ppays.forEach(p => { if (p.initial) return; const e = byId('expenses', p.expId); if (!e || e.personId !== pid) return; ev.push({ date: p.date, seq: seq(p.id), kind: 'paid', desc: 'Ödəniş etdik' + (p.note ? ' · ' + p.note : ''), sale: 0, recv: 0, buy: 0, paid: num(p.amount), left: null }); });
   ev.sort((a, b) => a.date.localeCompare(b.date) || a.seq.localeCompare(b.seq));
@@ -3055,7 +3161,7 @@ A.mapSave = () => {
 
 /* ---------- marşrut və başlanğıc ---------- */
 const ROUTES = {
-  home: pageHome, fields: pageFields, field: pageField, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, workers: pageWorkers,
+  home: pageHome, fields: pageFields, field: pageField, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, workers: pageWorkers,
   sales: () => pageSales(), expenses: () => pageExpenses(), debts: pageDebts, persons: pagePersons, person: pagePerson, reports: pageReports, settings: pageSettings,
   mod_ferma: () => pageModule('ferma'), mod_findiq: () => pageModule('findiq'), mod_derman: () => pageModule('derman')
 };
