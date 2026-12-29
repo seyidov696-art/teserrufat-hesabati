@@ -1065,7 +1065,10 @@ function stockQty(itemId, storeId) { return r2(DB.moves.filter(m => m.itemId ===
 
 function costLines(R) {
   const L = [];
-  DB.expenses.forEach(e => L.push({ date: e.date, cat: e.cat, amount: num(e.amount), fieldId: e.fieldId || '', module: e.module || 'taxil', machineId: e.machineId || '', note: (e.machineId ? [(machine(e.machineId) || {}).name || 'Texnika', ...(e.parts || []).map(partTxt), e.note].filter(Boolean).join(' · ') : e.note || '') + (e.personId && person(e.personId) ? ' · ' + person(e.personId).name : '') + (e.pay === 'nisye' ? (expDebt(e) > 0.004 ? ' · nisyə, borc ' + fmt(expDebt(e)) : ' · nisyə, ödənib') : ''), src: 'Xərc', ref: e.id, kind: 'expense' }));
+  DB.expenses.forEach(e => { const l = ({ date: e.date, cat: e.cat, amount: num(e.amount), fieldId: e.fieldId || '', module: e.module || 'taxil', machineId: e.machineId || '', note: (e.machineId ? [(machine(e.machineId) || {}).name || 'Texnika', ...(e.parts || []).map(partTxt), e.note].filter(Boolean).join(' · ') : e.note || '') + (e.personId && person(e.personId) ? ' · ' + person(e.personId).name : '') + (e.pay === 'nisye' ? (expDebt(e) > 0.004 ? ' · nisyə, borc ' + fmt(expDebt(e)) : ' · nisyə, ödənib') : ''), src: 'Xərc', ref: e.id, kind: 'expense' });
+    // bir neçə malı olan alış hər malın öz bölməsinə düşür
+    if ((e.items || []).length) e.items.forEach((it, n) => L.push(Object.assign({}, l, { amount: num(it.total), module: itMod(it.itemId), src: 'Alış', note: buyTxt(it) + (n ? (expPersonName(e) ? ' · ' + expPersonName(e) : '') : l.note ? ' · ' + l.note.replace(/^ · /, '') : '') })));
+    else L.push(l); });
   DB.jobs.forEach(j => {
     const m = machine(j.machineId); const nm = m ? m.name : 'Texnika';
     const base = { date: j.date, fieldId: j.fieldId || '', module: 'taxil', machineId: j.machineId, note: nm + (j.work ? ' · ' + j.work : ''), src: 'Texnika', ref: j.id, kind: 'job' };
@@ -1173,6 +1176,7 @@ const ICON = {
   barn: '<path d="M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10"/>',
   tractor: '<circle cx="7" cy="17" r="3"/><circle cx="18" cy="18" r="2"/><path d="M4 14V8h6l2 6M12 14h7v2M10 8V5"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 15c3 0 5 2 5 5"/>',
+  bag: '<path d="M5 8h14l-1 13H6L5 8zM9 8V6a3 3 0 0 1 6 0v2M12 12v5M9.5 14.5L12 17l2.5-2.5"/>',
   cart: '<path d="M3 4h2l2 11h11l2-8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
   wallet: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
   chart: '<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>',
@@ -1193,6 +1197,7 @@ const PAGES_META = [
   { id: 'stock', name: 'Anbar', icon: 'barn', color: '#8A5A2B' },
   { id: 'machines', name: 'Texnika', icon: 'tractor', color: '#B5541C' },
   { id: 'workers', name: 'İşçilər', icon: 'users', color: '#2F5D8A' },
+  { id: 'buys', name: 'Alış', icon: 'bag', color: '#4B5AA8' },
   { id: 'sales', name: 'Satış', icon: 'cart', color: '#1F6F6B' },
   { id: 'expenses', name: 'Xərclər', icon: 'wallet', color: '#A23B32' },
   { id: 'debts', name: 'Borclar', icon: 'doc', color: '#33475B' },
@@ -1397,7 +1402,7 @@ function pageHome() {
   return { title: 'Ümumi vəziyyət', sub: monthLabel(), body, actions: `<button type="button" class="btn pri" data-a="quickAdd">+ Yeni qeyd</button>` };
 }
 A.quickAdd = () => openModal('Nə yazmaq istəyirsiniz?', `<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-  ${[['newExpense', 'Xərc'], ['newSale', 'Satış'], ['newHarvest', 'Məhsul yığımı'], ['newJob', 'Texnika işi'], ['newMachExp', 'Texnika xərci'], ['newAccrual', 'İşçi günü / maaş'], ['stockIn', 'Anbara giriş'], ['stockOut', 'Anbardan çıxış'], ['newIncome', 'Digər gəlir'], ['newPerson', 'Yeni şəxs (müştəri)']]
+  ${[['newExpense', 'Xərc'], ['newSale', 'Satış'], ['newBuy', 'Alış (kənardan mal)'], ['newHarvest', 'Məhsul yığımı'], ['newJob', 'Texnika işi'], ['newMachExp', 'Texnika xərci'], ['newAccrual', 'İşçi günü / maaş'], ['stockIn', 'Anbara giriş'], ['stockOut', 'Anbardan çıxış'], ['newIncome', 'Digər gəlir'], ['newPerson', 'Yeni şəxs (müştəri)']]
     .map(([a, t]) => `<button type="button" class="btn" style="height:52px;justify-content:center" data-a="${a}">${t}</button>`).join('')}</div>`, null);
 
 /* ---------- Sahələr ---------- */
@@ -1734,8 +1739,8 @@ function pageStock() {
     <div class="card"><div class="card-h"><h3>${st ? 'Qalıq: ' + esc(storeName(st)) : 'Bütün anbarların cəmi'}</h3></div><div class="tw"><table><thead><tr><th>Mal</th><th>Bölmə</th><th class="n">Qalıq</th><th class="n">Xəbərdarlıq həddi</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="empty">${st ? 'Bu anbar boşdur' : 'Mal yoxdur'}</td></tr>`}</tbody></table></div></div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>${flt ? 'Hərəkətlər: ' + esc(itemName(flt)) : 'Son hərəkətlər'}</h3>${flt ? `<button type="button" class="btn sm" data-a="go" data-p="stock" data-store="${st}">Hamısını göstər</button>` : ''}</div>
       ${mv.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Mal</th><th>Anbar</th><th>Növ</th><th>Qeyd</th><th class="n">Miqdar</th><th></th></tr></thead><tbody>
-      ${mv.map(m => `<tr><td>${fmtD(m.date)}</td><td>${esc(itemName(m.itemId))}</td><td>${esc(storeName(m.storeId))}</td><td>${TYPES[m.type] || m.type}</td><td>${esc(m.note)}</td><td class="n ${num(m.qty) >= 0 ? 'pos' : 'neg'}"><b>${num(m.qty) >= 0 ? '+' : ''}${fmtQ(m.qty, itemUnit(m.itemId))}</b></td>
-        ${m.type === 'in' || m.type === 'out' || m.type === 'trans' ? rowActs('move', m.id, true) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">öz bölməsindən</td>'}</tr>`).join('')}
+      ${mv.map(m => `<tr><td>${fmtD(m.date)}</td><td>${esc(itemName(m.itemId))}</td><td>${esc(storeName(m.storeId))}</td><td>${m.buy ? 'Alış' : TYPES[m.type] || m.type}</td><td>${esc(m.note)}</td><td class="n ${num(m.qty) >= 0 ? 'pos' : 'neg'}"><b>${num(m.qty) >= 0 ? '+' : ''}${fmtQ(m.qty, itemUnit(m.itemId))}</b></td>
+        ${(m.type === 'in' && !m.buy) || m.type === 'out' || m.type === 'trans' ? rowActs('move', m.id, true) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">öz bölməsindən</td>'}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Hərəkət yoxdur</div>'}</div>`
   };
 }
@@ -1828,7 +1833,7 @@ const machDriver = m => (m.driverId && worker(m.driverId) ? worker(m.driverId).n
 const machModel = m => [m.type, m.brand, m.model, m.year, m.plate].filter(Boolean).join(' · ');
 const machOpt = m => m.name + (m.plate ? ' · ' + m.plate : '') + (m.kind === 'icare' ? ' (icarə)' : '');
 const partTxt = p => p.w + (p.n ? ': ' + p.n : '') + (num(p.q) ? ` × ${fmtN(p.q)}` : '');
-const expWhat = e => (e.parts || []).map(partTxt).join(', ') || e.note || e.cat;
+const expWhat = e => (e.items || []).map(buyTxt).join(', ') || (e.parts || []).map(partTxt).join(', ') || e.note || e.cat;
 const isFuel = l => /yanacaq/i.test(l.cat), isRent = l => l.cat === 'Texnika icarəsi';
 function machineStats(mid, R) {
   const js = DB.jobs.filter(j => j.machineId === mid && inRange(j.date, R)), L = costLines(R).filter(l => l.machineId === mid);
@@ -2264,7 +2269,7 @@ function pageExpenses(mod) {
     ${!mod && Object.keys(byMod).length > 1 ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Bölmələr üzrə</h3></div><div class="tw"><table><tbody>${rows(Object.fromEntries(Object.entries(byMod).map(([k, v]) => [k === 'texnika' ? 'Texnika' : modName(k), v])))}</tbody></table></div></div>` : ''}
     ${Object.keys(byMach).length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Texnikalar üzrə</h3></div><div class="tw"><table><tbody>${rows(byMach)}</tbody></table></div></div>` : ''}
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Xərc qeydləri (${lines.length})</h3>${mod ? `<button type="button" class="btn sm no-print" data-a="newExpense" data-module="${mod}">+ Xərc</button>` : ''}</div>${lines.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Kateqoriya</th><th>Sahə</th><th>Bölmə</th><th>Qeyd</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
-    ${lines.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(fieldName(l.fieldId))}</td><td>${l.machineId ? 'Texnika' : modName(l.module)}</td><td>${esc(l.note)}${l.kind !== 'expense' ? ` <span class="tag">${esc(l.src)}</span>` : ''}</td><td class="n"><b>${fmt(l.amount)}</b></td>${l.kind === 'expense' ? rowActs('expense', l.ref) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">' + esc(l.src) + ' bölməsindən</td>'}</tr>`).join('')}
+    ${lines.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.cat)}</td><td>${esc(fieldName(l.fieldId))}</td><td>${l.machineId ? 'Texnika' : modName(l.module)}</td><td>${esc(l.note)}${l.src !== 'Xərc' ? ` <span class="tag">${esc(l.src)}</span>` : ''}</td><td class="n"><b>${fmt(l.amount)}</b></td>${l.kind === 'expense' ? rowActs('expense', l.ref) : '<td class="acts" style="font-size:12.5px;color:var(--muted)">' + esc(l.src) + ' bölməsindən</td>'}</tr>`).join('')}
     </tbody><tfoot><tr><td colspan="5">Cəmi</td><td class="n">${fmt(total)}</td><td></td></tr></tfoot></table></div>` : '<div class="empty">Seçilən süzgəcə uyğun xərc yoxdur</div>'}</div>`;
   if (mod) return html;
   return { title: 'Xərclər', sub: 'Texnika və işçi xərcləri də buraya avtomatik düşür', actions: `<button type="button" class="btn" data-a="print">🖨 Çap / PDF</button><button type="button" class="btn pri" data-a="newExpense">+ Xərc əlavə et</button>`, body: html };
@@ -2309,8 +2314,149 @@ function expenseForm(e, pre) {
 }
 A.newExpense = ds => expenseForm(null, ds ? { field: ds.field, module: ds.module, machine: ds.machine } : {});
 A.newMachExp = () => expenseForm(null, { machine: '?' });
-A.edit_expense = ds => expenseForm(Object.assign({}, byId('expenses', ds.id)));
-A.del_expense = ds => confirmBox('Bu xərc silinsin?', () => { DB.expenses = DB.expenses.filter(x => x.id !== ds.id); DB.ppays = DB.ppays.filter(x => x.expId !== ds.id); });
+A.edit_expense = ds => (byId('expenses', ds.id).items || []).length ? A.edit_buy(ds) : expenseForm(Object.assign({}, byId('expenses', ds.id)));
+A.del_expense = ds => isBuy(byId('expenses', ds.id)) ? A.del_buy(ds) : confirmBox('Bu xərc silinsin?', () => { DB.expenses = DB.expenses.filter(x => x.id !== ds.id); DB.ppays = DB.ppays.filter(x => x.expId !== ds.id); });
+
+/* ---------- 🛒 Alış: kənardan alınan mallar ----------
+   Alış = expenses qeydi (items ilə) + hər mal üçün anbara "in" hərəkəti (ref = xərcin id-si, buy: true).
+   Köhnə "Anbara giriş" alışları (moveRef) da burada görünür, düzəliş edəndə yeni formaya keçir. */
+const PKIND = { vetendas: 'Vətəndaş', fiziki: 'Fiziki şəxs (VÖEN-li)', sirket: 'Şirkət' };
+const pkind = p => p && p.kind ? PKIND[p.kind] : '';
+const personSub = p => p ? [pkind(p), p.phone, p.contact ? 'əlaqə: ' + p.contact : ''].filter(Boolean).join(' · ') : '';
+function buyItems(e) {
+  if ((e.items || []).length) return e.items;
+  const m = e.moveRef && byId('moves', e.moveRef); if (!m) return [];
+  return [{ itemId: m.itemId, qty: num(m.qty), q: num(m.qty), u: ukey(itemUnit(m.itemId)), price: Math.round(num(e.amount) / (num(m.qty) || 1) * 1e8) / 1e8, total: num(e.amount), storeId: stId(m) }];
+}
+const isBuy = e => buyItems(e).length > 0;
+const buys = () => DB.expenses.filter(isBuy);
+const buyMoves = e => DB.moves.filter(m => (m.buy && m.ref === e.id) || (e.moveRef && m.id === e.moveRef));
+const buyTxt = i => `${itemName(i.itemId)} ${fmtN(i.q)} ${ulabel(i.u)} × ${wmoney(i.price)}`;
+const itMod = id => { const i = item(id); return !i || i.module === 'material' ? 'taxil' : i.module; };
+// alış silinəndə/dəyişəndə anbar mənfiyə düşməsin; rows – yeni hissələr
+function buyShort(e, rows) {
+  for (const m of buyMoves(e)) {
+    const st = stId(m), was = sum(buyMoves(e).filter(x => x.itemId === m.itemId && stId(x) === st), x => num(x.qty)), now = rows.filter(r => r.itemId === m.itemId && r.storeId === st).reduce((a, r) => a + r.qty, 0);
+    if (stockQty(m.itemId, st) - was + now < -0.0001) return `“${itemName(m.itemId)}” malının bir hissəsi “${storeName(st)}” anbarından artıq çıxıb, qalıq mənfi olardı.`;
+  }
+  return '';
+}
+function pageBuys() {
+  const { R, label } = periodOf('month'), q = normName(VIEW.p.q || ''), p = VIEW.p, selS = 'height:40px;border-radius:10px;border:1px solid #CFCABB;padding:0 10px;background:#fff;max-width:100%';
+  const all = buys();
+  const list = all.filter(e => inRange(e.date, R) && (!p.bp || e.personId === p.bp) && (!p.bi || buyItems(e).some(i => i.itemId === p.bi)) && (!p.bk || (p.bk === 'debt' ? expDebt(e) > 0.004 : ((person(e.personId) || {}).kind || '') === p.bk)) && (!q || normName([expPersonName(e), (person(e.personId) || {}).phone, e.note, ...buyItems(e).map(i => itemName(i.itemId))].join(' ')).includes(q))).sort(byDate);
+  const uniq = a => [...new Set(a.filter(Boolean))], az = (a, b) => a.t.localeCompare(b.t, 'az');
+  const extra = `<select data-change="f:bp" style="${selS}">${opts(uniq(all.map(e => e.personId)).map(id => ({ v: id, t: (person(id) || {}).name || '—' })).sort(az), p.bp || '', 'Bütün satıcılar')}</select>
+    <select data-change="f:bi" style="${selS}">${opts(uniq(all.flatMap(e => buyItems(e).map(i => i.itemId))).map(id => ({ v: id, t: itemName(id) })).sort(az), p.bi || '', 'Bütün mallar')}</select>
+    <select data-change="f:bk" style="${selS}">${opts([...Object.entries(PKIND).map(([v, t]) => ({ v, t })), { v: 'debt', t: 'Yalnız borcumuz qalanlar' }], p.bk || '', 'Hamısı: şirkət, şəxs')}</select>`;
+  const total = sum(list, e => num(e.amount)), paid = sum(list, expPaid), debt = sum(list, expDebt);
+  const gi = {}, gp = {};
+  list.forEach(e => {
+    buyItems(e).forEach(i => { if (p.bi && i.itemId !== p.bi) return; const g = gi[i.itemId] = gi[i.itemId] || { q: 0, t: 0 }; g.q += num(i.qty); g.t += num(i.total); });
+    const g = gp[e.personId || ''] = gp[e.personId || ''] || { n: 0, t: 0, p: 0, d: 0 }; g.n++; g.t += num(e.amount); g.p += expPaid(e); g.d += expDebt(e);
+  });
+  const who = id => { const x = person(id); return x ? `<a href="#" data-a="go" data-p="person" data-id="${id}"><b>${esc(x.name)}</b></a>${personSub(x) ? `<div style="font-size:13px;color:var(--muted)">${esc(personSub(x))}</div>` : ''}` : 'Satıcı yazılmayıb'; };
+  return {
+    title: 'Alış', sub: 'Kənardan aldığımız taxıl, dərman, gübrə və digər mallar',
+    actions: `<button type="button" class="btn" data-a="print">🖨 Çap / PDF</button><button type="button" class="btn pri" data-a="newBuy">+ Yeni alış</button>`,
+    body: `${filterBar({ mod: 'x', defPer: 'month', extra, qph: 'Axtar: satıcı, telefon, mal' })}
+    <div class="print-only" style="margin-bottom:8px">Dövr: ${esc(label)}</div>
+    <div class="grid g4"><div class="card pad stat"><div class="l">Alış sayı · ${esc(label)}</div><div class="v">${list.length}</div></div><div class="card pad stat dark"><div class="l">Cəmi alış</div><div class="v">${fmt(total)}</div></div><div class="card pad stat"><div class="l">Ödəmişik</div><div class="v pos">${fmt(paid)}</div></div><div class="card pad stat"><div class="l">Borcumuz qalıb</div><div class="v neg">${fmt(debt)}</div></div></div>
+    ${list.length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h3>Kimdən nə qədər almışıq</h3></div><div class="tw"><table><thead><tr><th>Satıcı</th><th class="n">Alış sayı</th><th class="n">Cəmi</th><th class="n">Ödəmişik</th><th class="n">Borcumuz</th></tr></thead><tbody>
+      ${Object.entries(gp).sort((a, b) => b[1].t - a[1].t).map(([id, g]) => `<tr><td>${who(id)}</td><td class="n">${g.n}</td><td class="n"><b>${fmt(g.t)}</b></td><td class="n pos">${fmt(g.p)}</td><td class="n ${g.d > 0.004 ? 'neg' : ''}"><b>${g.d > 0.004 ? fmt(g.d) : '—'}</b></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Mallar üzrə</h3></div><div class="tw"><table><thead><tr><th>Mal</th><th class="n">Miqdar</th><th class="n">Orta qiymət</th><th class="n">Məbləğ</th></tr></thead><tbody>
+      ${Object.entries(gi).sort((a, b) => b[1].t - a[1].t).map(([id, g]) => `<tr><td><b>${esc(itemName(id))}</b></td><td class="n">${fmtQ(g.q, itemUnit(id))}</td><td class="n">${wmoney(g.t / (g.q || 1))}/${esc(itemUnit(id))}</td><td class="n"><b>${fmt(g.t)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Alışlar (${list.length})</h3></div>${list.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Kimdən</th><th>Nə almışıq → hansı anbara</th><th class="n">Cəmi</th><th>Ödəniş</th><th></th></tr></thead><tbody>
+      ${list.map(e => { const d = expDebt(e); return `<tr><td>${fmtD(e.date)}</td><td>${who(e.personId)}</td><td>${buyItems(e).map(i => `<div style="padding:2px 0"><b>${esc(itemName(i.itemId))}</b> ${fmtN(i.q)} ${esc(ulabel(i.u))} × ${wmoney(i.price)} → <span class="tag">${esc(storeName(i.storeId))}</span></div>`).join('')}${e.note && (e.items || []).length ? `<div style="font-size:13px;color:var(--muted)">${esc(e.note)}</div>` : ''}</td><td class="n"><b>${fmt(e.amount)}</b></td>
+        <td>${e.pay === 'nisye' ? (d > 0.004 ? `<span class="tag debt">Nisyə · borc ${fmt(d)}</span><div style="font-size:13px;color:var(--muted);margin-top:3px">ödənib ${fmt(expPaid(e))}</div>` : '<span class="tag paid">Nisyə · ödənib</span>') : PAYTYPES[e.pay || 'nagd']}</td>
+        <td class="acts no-print">${d > 0.004 ? `<button type="button" class="btn sm pri" data-a="newPPay" data-id="${e.id}">Ödəniş et</button> ` : ''}<button type="button" class="icon-btn" data-a="edit_buy" data-id="${e.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_buy" data-id="${e.id}" aria-label="Sil">${ICON.del}</button></td></tr>`; }).join('')}</tbody><tfoot><tr><td colspan="3">Cəmi</td><td class="n">${fmt(total)}</td><td colspan="2"></td></tr></tfoot></table></div>` : `<div class="empty">${all.length ? 'Seçilən dövrdə alış yoxdur' : 'Hələ alış yazılmayıb. Kənardan taxıl, dərman və ya başqa mal alanda <b>+ Yeni alış</b> basın.'}</div>`}</div>`
+  };
+}
+function buyRow(k, r) {
+  r = r || {};
+  return `<div class="hvp byr" data-k="${k}"><div class="form">
+    ${F('Nə almışıq', 'bi_' + k, sel('bi_' + k, itemOpts(r.itemId || '', null, '— seçin —') + `<option value="${NEW_ID}">➕ Yeni mal yaz…</option>`), 'full')}
+    <div id="bn_${k}" class="full form hidden">${F('Malın adı', 'nn_' + k, inp('nn_' + k, '', 'text', 'placeholder="Məs: Qarğıdalı, Raundap" autocomplete="off"'), 'full')}${F('Ölçü vahidi', 'nu_' + k, sel('nu_' + k, opts(DB.settings.units.map(u => ({ v: u, t: ulabel(u) })), 't')))}${F('Bölmə', 'nm_' + k, sel('nm_' + k, modOpts('taxil')))}</div>
+    <div class="fld"><label for="f_bq_${k}">Miqdar</label><div class="qrow">${numInp('bq_' + k, r.q || '')}<select name="bu_${k}" class="usel" aria-label="Vahid">${r.u ? `<option value="${esc(r.u)}">${esc(ulabel(r.u))}</option>` : ''}</select></div></div>
+    <div class="fld"><label for="f_bpr_${k}">Qiymət (1 <span id="ul_${k}"></span>), ₼</label><div class="qrow">${numInp('bpr_' + k, r.price || '')}<button type="button" class="icon-btn hvx" data-a="byDel" data-keep="1" data-k="${k}" aria-label="Bu malı sil">${ICON.x}</button></div></div>
+    ${placePicker('store', 'Hansı anbara', 'bs_' + k, stores(), r.storeId || defStore(), { cls: 'full', empty: '— anbarı seçin —' })}
+    <div class="full calc"><span>Bu malın məbləği</span><b id="bt_${k}">0 ₼</b></div></div></div>`;
+}
+function buyForm(e, pre) {
+  pre = pre || {}; const old = e || null; e = e || { date: todayStr(), pay: 'nagd', cat: 'Mal alışı', personId: pre.person || '' };
+  const its = old ? buyItems(e) : [null];
+  openModal(old ? 'Alışı dəyiş' : 'Yeni alış', `<div class="form">
+    ${F('Tarix', 'date', inp('date', e.date, 'date'))}
+    ${F('Kimdən almışıq', 'personId', sel('personId', personOpts(e.personId || '', '— satıcını seçin —').replace('Yeni şəxs əlavə et…', 'Yeni satıcı yaz…')))}
+    <div id="newPBox" class="full hvp hidden" style="margin:0"><div class="form">${F('Satıcı kimdir', 'pk', sel('pk', opts(Object.entries(PKIND).map(([v, t]) => ({ v, t })), 'vetendas')))}
+      <div class="fld"><label for="f_newName" id="nnL"></label>${inp('newName', '', 'text', 'autocomplete="off"')}</div>${F('Telefon nömrəsi', 'newPhone', inp('newPhone', '', 'tel'))}
+      <div id="pcBox" class="hidden">${F('Əlaqədar şəxs', 'pc', inp('pc', '', 'text', 'placeholder="Ad, soyad" autocomplete="off"'))}</div><div id="pvBox" class="hidden">${F('VÖEN', 'pv', inp('pv', '', 'text', 'inputmode="numeric" autocomplete="off"'))}</div>${F('Ünvan / kənd', 'pa', inp('pa', '', 'text', 'autocomplete="off"'))}</div></div>
+    <div class="full hint" id="selInfo"></div></div>
+    <h3 style="margin:16px 0 10px">Nə almışıq?</h3><div id="byRows" data-next="${its.length}">${its.map((r, k) => buyRow(k, r)).join('')}</div>
+    <button type="button" class="btn" data-a="byAdd" data-keep="1" style="width:100%;justify-content:center;border-style:dashed">+ Başqa mal əlavə et</button>
+    <div class="calc" style="margin:14px 0"><span>Alışın cəmi</span><b id="byTot">0 ₼</b></div><div class="form">
+    ${F('Ödəniş', 'pay', sel('pay', opts(Object.entries(PAYTYPES).map(([v, t]) => ({ v, t: v === 'nisye' ? 'Nisyə (borc və ya bir hissəsi ödənib)' : t })), e.pay || 'nagd')))}
+    <div id="paidBox" class="hidden">${F('İndi ödədiyimiz hissə, ₼', 'paidNow', numInp('paidNow', e.paidNow || ''), '', '<span id="leftH"></span>')}</div>
+    ${F('Xərc kateqoriyası', 'cat', sel('cat', catOpts(e.cat || 'Mal alışı')))}
+    ${F('Hansı sahə üçün', 'fieldId', sel('fieldId', fieldOpts(e.fieldId, 'Sahəyə aid deyil')), '', 'Gübrə, dərman konkret sahə üçündürsə')}
+    ${F('Qeyd', 'note', inp('note', e.note), 'full')}</div>`, (d, form) => {
+    if (!d.personId) return 'Kimdən alındığını seçin və ya “Yeni satıcı yaz…” seçin.';
+    if (d.personId === '__new' && !d.newName.trim()) return d.pk === 'sirket' ? 'Şirkətin adını yazın.' : 'Satıcının adını, soyadını yazın.';
+    const els = [...form.querySelectorAll('.byr')], rows = [];
+    for (let n = 0; n < els.length; n++) {
+      const k = els[n].dataset.k, g = x => d[x + '_' + k], no = els.length > 1 ? `${n + 1}-ci mal: ` : '';
+      const r = { k, itemId: g('bi'), q: num(g('bq')), u: g('bu'), price: num(g('bpr')), storeId: g('bs') };
+      if (!r.itemId) return no + 'nə alındığını seçin.'; if (r.itemId === NEW_ID && !g('nn').trim()) return no + 'malın adını yazın.';
+      if (r.q <= 0) return no + 'miqdarı yazın.'; if (r.price <= 0) return no + 'qiyməti yazın.'; if (!r.storeId) return no + 'hansı anbara getdiyini seçin.';
+      const pe = checkPlace(d, 'bs_' + k, 'store'); if (pe) return no + pe;
+      const base = r.itemId === NEW_ID ? g('nu') : itemUnit(r.itemId); r.qty = conv(r.q, r.u, base); r.total = r2(r.q * r.price); rows.push(r);
+    }
+    const total = sum(rows, r => r.total), paid = d.pay === 'nisye' ? num(d.paidNow) : 0, later = old ? DB.ppays.filter(x => x.expId === e.id && !x.initial) : [];
+    if (total <= 0) return 'Alışın məbləği 0 çıxır.';
+    if (later.length && d.pay !== 'nisye') return 'Bu nisyə alışa sonradan ödəniş yazılıb, ona görə ödəniş növünü “Nisyə” saxlayın.';
+    if (paid + sum(later, x => num(x.amount)) > total + 0.004) return 'Ödənən pul alışın cəmindən çoxdur.';
+    if (old) { const sh = buyShort(e, rows); if (sh) return sh; }
+    // yoxlamalar bitdi, indi yazırıq
+    const P = resolvePerson(d), p = person(P.id);
+    if (d.personId === '__new') [['kind', d.pk], ['contact', d.pk === 'sirket' ? d.pc : ''], ['voen', d.pk === 'vetendas' ? '' : d.pv], ['addr', d.pa]].forEach(([f, v]) => { v = String(v || '').trim(); if (v && !p[f]) p[f] = v; });
+    const id = old ? e.id : uid(), date = d.date || todayStr();
+    if (old) { const mv = new Set(buyMoves(e).map(m => m.id)); DB.moves = DB.moves.filter(m => !mv.has(m.id)); }
+    const items = rows.map(r => {
+      if (r.itemId === NEW_ID) { const n = d['nn_' + r.k].trim().replace(/\s+/g, ' '), mod = d['nm_' + r.k], ex = DB.items.find(i => normName(i.name) === normName(n) && i.module === mod); if (ex) { r.itemId = ex.id; r.qty = conv(r.q, r.u, ex.unit); } else { r.itemId = uid(); DB.items.push({ id: r.itemId, name: n, unit: d['nu_' + r.k], module: mod, low: 0 }); } }
+      const storeId = takePlace(d, 'bs_' + r.k, 'store');
+      DB.moves.push({ id: uid(), date, itemId: r.itemId, qty: r.qty, type: 'in', buy: true, ref: id, storeId, unitFixed: true, note: 'Alış · ' + P.name });
+      return { itemId: r.itemId, qty: r.qty, q: r.q, u: r.u, price: r.price, total: r.total, storeId };
+    });
+    const obj = { id, date, amount: total, cat: d.cat, module: itMod(items[0].itemId), fieldId: d.fieldId, note: d.note.trim(), personId: P.id, pay: d.pay, paidNow: paid, items, moveRef: '' };
+    if (old) Object.assign(byId('expenses', id), obj); else DB.expenses.push(obj);
+    DB.ppays = DB.ppays.filter(x => !(x.expId === id && x.initial)); if (paid > 0) DB.ppays.push({ id: uid(), expId: id, date, amount: paid, initial: true });
+  }, { onInput: buySync });
+}
+function buySync(form) {
+  const els = [...form.querySelectorAll('.byr')]; let tot = 0;
+  els.forEach(e => {
+    const k = e.dataset.k, id = fv(form, 'bi_' + k), nw = id === NEW_ID, us = form.querySelector(`[name="bu_${k}"]`), base = nw ? fv(form, 'nu_' + k) : itemUnit(id);
+    show(form, 'bn_' + k, nw); placeSync(form, 'bs_' + k);
+    if (id) { const ch = unitChoices(base), w = ch.join('|'); if (us.dataset.o !== w) { const c = us.value; us.innerHTML = opts(ch.map(v => ({ v, t: ulabel(v) })), ch.includes(c) ? c : ukey(base)); us.dataset.o = w; } }
+    form.querySelector('#ul_' + k).textContent = ulabel(us.value) || 'vahid';
+    const t = r2(num(fv(form, 'bq_' + k)) * num(fv(form, 'bpr_' + k))); tot = r2(tot + t); form.querySelector('#bt_' + k).textContent = fmt(t);
+    e.querySelector('.hvx').style.display = els.length > 1 ? '' : 'none';
+  });
+  form.querySelector('#byTot').textContent = fmt(tot);
+  const pid = fv(form, 'personId'), nw = pid === '__new', pk = fv(form, 'pk'), ny = fv(form, 'pay') === 'nisye';
+  show(form, 'newPBox', nw); show(form, 'pcBox', pk === 'sirket'); show(form, 'pvBox', pk !== 'vetendas'); form.querySelector('#nnL').textContent = pk === 'sirket' ? 'Şirkətin adı' : 'Ad, soyad';
+  const p = person(pid); form.querySelector('#selInfo').textContent = p ? [personSub(p), 'hazırda: ' + balText(personTotals(pid).bal)].filter(Boolean).join(' · ') : '';
+  show(form, 'paidBox', ny); form.querySelector('#leftH').textContent = `Borcumuz qalır: ${fmt(Math.max(0, tot - num(fv(form, 'paidNow'))))}. Heç nə ödənməyibsə, boş qoyun.`;
+}
+A.byAdd = () => { if (!MODAL) return; const f = MODAL.form, b = f.querySelector('#byRows'), k = +b.dataset.next; b.dataset.next = k + 1; b.insertAdjacentHTML('beforeend', buyRow(k)); buySync(f); f.querySelector(`[name="bi_${k}"]`).focus(); };
+A.byDel = ds => { if (!MODAL) return; const e = MODAL.form.querySelector(`.byr[data-k="${ds.k}"]`); if (e) e.remove(); buySync(MODAL.form); };
+A.newBuy = ds => buyForm(null, { person: ds && ds.person });
+A.edit_buy = ds => buyForm(byId('expenses', ds.id));
+A.del_buy = ds => {
+  const e = byId('expenses', ds.id), sh = buyShort(e, []);
+  if (sh) return openModal('Silmək olmur', `<p style="margin:0;line-height:1.5">${esc(sh)} Əvvəl həmin satışı və ya çıxışı silin.</p>`, null);
+  confirmBox(`Bu alış silinsin (${fmt(e.amount)})? Mal anbar qalığından çıxılacaq, ona yazılan ödənişlər də silinəcək.`, () => { const mv = new Set(buyMoves(e).map(m => m.id)); DB.moves = DB.moves.filter(m => !mv.has(m.id)); DB.expenses = DB.expenses.filter(x => x.id !== e.id); DB.ppays = DB.ppays.filter(x => x.expId !== e.id); });
+};
 
 /* ---------- Borclar ---------- */
 function pageDebts() {
@@ -2368,7 +2514,7 @@ function pageModule(mod) {
   const meta = PAGES_META.find(p => p.id === 'mod_' + mod);
   return {
     title: meta.name, sub: 'Bölmə üzrə qalıq, satış və xərc',
-    actions: `<button type="button" class="btn" data-a="newExpense" data-module="${mod}">+ Xərc</button><button type="button" class="btn" data-a="stockIn" data-module="${mod}">↓ Alış / giriş</button><button type="button" class="btn pri" data-a="newSale" data-module="${mod}">+ Satış</button>`,
+    actions: `<button type="button" class="btn" data-a="newExpense" data-module="${mod}">+ Xərc</button><button type="button" class="btn" data-a="newBuy">+ Alış</button><button type="button" class="btn pri" data-a="newSale" data-module="${mod}">+ Satış</button>`,
     body: `<div class="grid g4"><div class="card pad stat"><div class="l">Gəlir (hamısı)</div><div class="v pos">${fmt(inc)}</div></div><div class="card pad stat"><div class="l">Xərc (hamısı)</div><div class="v neg">${fmt(cost)}</div></div><div class="card pad stat dark"><div class="l">Mənfəət</div><div class="v">${fmt(r2(inc - cost))}</div></div></div>
       <div class="seg no-print" style="margin:16px 0" role="tablist">${tabs.map(([id, t]) => `<button type="button" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-a="go" data-p="mod_${mod}" data-tab="${id}">${t}</button>`).join('')}</div>${inner}`
   };
@@ -2667,12 +2813,12 @@ function pagePerson() {
   return {
     title: esc(p.name), navId: 'persons', sub: 'Şəxsin hesabı (akt-sverka)',
     actions: `<button type="button" class="btn" data-a="go" data-p="persons">‹ Şəxslər</button><button type="button" class="btn" data-a="editPerson" data-id="${p.id}">Düzəliş</button>
-      <button type="button" class="btn" data-a="newSale" data-person="${p.id}">+ Satış</button>
+      <button type="button" class="btn" data-a="newBuy" data-person="${p.id}">+ Alış</button><button type="button" class="btn" data-a="newSale" data-person="${p.id}">+ Satış</button>
       ${T.owesUs > 0.004 ? `<button type="button" class="btn pri" data-a="personRecv" data-id="${p.id}">💵 Ödəniş al</button>` : ''}
       ${T.weOwe > 0.004 ? `<button type="button" class="btn pri" data-a="personPayOut" data-id="${p.id}">💸 Ödəniş et</button>` : ''}
       <button type="button" class="btn" data-a="print">🖨 Çap / PDF</button><button type="button" class="btn" data-a="personText" data-id="${p.id}">📋 WhatsApp mətni</button>`,
     body: `<div class="card pad pinfo" style="display:flex;flex-wrap:wrap;gap:8px 28px">
-        ${p.phone ? `<div class="kv"><span>Telefon</span> <b>${esc(p.phone)}</b></div>` : ''}${p.addr ? `<div class="kv"><span>Ünvan</span> <b>${esc(p.addr)}</b></div>` : ''}${p.voen ? `<div class="kv"><span>VÖEN</span> <b>${esc(p.voen)}</b></div>` : ''}
+        ${p.kind ? `<div class="kv"><span>Növü</span> <b>${esc(pkind(p))}</b></div>` : ''}${p.contact ? `<div class="kv"><span>Əlaqədar şəxs</span> <b>${esc(p.contact)}</b></div>` : ''}${p.phone ? `<div class="kv"><span>Telefon</span> <b>${esc(p.phone)}</b></div>` : ''}${p.addr ? `<div class="kv"><span>Ünvan</span> <b>${esc(p.addr)}</b></div>` : ''}${p.voen ? `<div class="kv"><span>VÖEN</span> <b>${esc(p.voen)}</b></div>` : ''}
         ${p.note ? `<div class="kv"><span>Qeyd</span> <b>${esc(p.note)}</b></div>` : ''}<div class="kv"><span>Ümumi qalıq</span> <b class="${balCls(T.bal)}">${balText(T.bal)}</b></div></div>
       <div class="row no-print" style="margin:14px 0;gap:8px;flex-wrap:wrap">${chips}
         ${per === 'custom' ? `<input type="date" data-change="pfrom" value="${esc(VIEW.p.pfrom || '')}" style="height:38px;border-radius:10px;border:1px solid #CFCABB;padding:0 8px"><input type="date" data-change="pto" value="${esc(VIEW.p.pto || '')}" style="height:38px;border-radius:10px;border:1px solid #CFCABB;padding:0 8px">` : ''}</div>
@@ -2694,11 +2840,11 @@ function pagePerson() {
 function personForm(p) {
   p = p || { name: '', phone: '', addr: '', voen: '', note: '' };
   openModal(p.id ? 'Şəxsi dəyiş' : 'Yeni şəxs', `<div class="form">
-    ${F('Ad, soyad / şirkət', 'name', inp('name', p.name), 'full')}${F('Telefon', 'phone', inp('phone', p.phone, 'tel'))}${F('VÖEN', 'voen', inp('voen', p.voen))}
+    ${F('Ad, soyad / şirkət', 'name', inp('name', p.name), 'full')}${F('Kimdir', 'kind', sel('kind', opts(Object.entries(PKIND).map(([v, t]) => ({ v, t })), p.kind || '', '— seçilməyib —')))}${F('Əlaqədar şəxs (şirkətdirsə)', 'contact', inp('contact', p.contact))}${F('Telefon', 'phone', inp('phone', p.phone, 'tel'))}${F('VÖEN', 'voen', inp('voen', p.voen))}
     ${F('Ünvan / kənd', 'addr', inp('addr', p.addr), 'full')}${F('Qeyd', 'note', inp('note', p.note), 'full')}</div>`, d => {
     const n = d.name.trim().replace(/\s+/g, ' '); if (!n) return 'Adı yazın.';
     const dup = DB.persons.find(x => x.id !== p.id && normName(x.name) === normName(n)); if (dup) return 'Bu adda şəxs artıq var.';
-    const obj = { name: n, phone: d.phone.trim(), addr: d.addr.trim(), voen: d.voen.trim(), note: d.note.trim() };
+    const obj = { name: n, phone: d.phone.trim(), addr: d.addr.trim(), voen: d.voen.trim(), note: d.note.trim(), kind: d.kind, contact: d.contact.trim() };
     if (p.id) { Object.assign(person(p.id), obj); DB.sales.forEach(s => { if (s.personId === p.id) s.buyer = n; }); }
     else DB.persons.push(Object.assign({ id: uid(), created: todayStr() }, obj));
   }, { extraBtn: p.id ? `<button type="button" class="btn danger" data-a="delPerson" data-id="${p.id}" style="margin-right:auto">Sil</button>` : '' });
@@ -3188,7 +3334,7 @@ A.mapSave = () => {
 /* ---------- marşrut və başlanğıc ---------- */
 const ROUTES = {
   home: pageHome, fields: pageFields, field: pageField, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, workers: pageWorkers,
-  sales: () => pageSales(), expenses: () => pageExpenses(), debts: pageDebts, persons: pagePersons, person: pagePerson, reports: pageReports, settings: pageSettings,
+  buys: pageBuys, sales: () => pageSales(), expenses: () => pageExpenses(), debts: pageDebts, persons: pagePersons, person: pagePerson, reports: pageReports, settings: pageSettings,
   mod_ferma: () => pageModule('ferma'), mod_findiq: () => pageModule('findiq'), mod_derman: () => pageModule('derman')
 };
 function authed() { if (cloudOn()) return true; return DB.auth && sessionStorage.getItem(SESSION_KEY) === DB.auth.hash.slice(0, 16); }
