@@ -876,7 +876,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 /* xəritə */
 .mapcard{overflow:hidden}
 #map{height:min(62vh,640px);min-height:340px;position:relative;z-index:0;isolation:isolate;background:#DDE3D6;font-family:inherit}
-#map .sat img,#map .sat2 canvas{mix-blend-mode:normal}
+#map .sat img{mix-blend-mode:normal}
 #map .leaflet-control-attribution{font-size:10px}
 #map .leaflet-bar a{width:40px;height:40px;line-height:40px}
 .maplbl{white-space:nowrap}
@@ -3180,7 +3180,7 @@ async function cloudLogout() {
 /* ---------- 🗺️ Xəritə: sahələrin sərhədi, hektarı və yeri ---------- */
 const DRAFT_KEY = 'tsh_map_draft_v1';
 const TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-const MAP = { el: null, m: null, fields: null, draw: null, me: null, pts: null, mode: '', fid: '', sel: '', gps: null, walk: false, lock: null, acc: 0, pos: null, base: 'new', fresh: null, layers: {}, fitted: false };
+const MAP = { el: null, m: null, fields: null, draw: null, me: null, pts: null, mode: '', fid: '', sel: '', gps: null, walk: false, lock: null, acc: 0, pos: null, base: 'sat', layers: {}, fitted: false };
 const FIELD_COLOR = '#FFD600'; // bütün sahələr xəritədə sarıdır
 const hasGeo = f => !!(f && Array.isArray(f.geo) && f.geo.length >= 3);
 const EARTH = 6378137, rad = x => x * Math.PI / 180;
@@ -3241,81 +3241,6 @@ function pageMap() {
   };
 }
 
-/* Təzə xəritə: rənglər Sentinel-2 peykinin ən son az buludlu şəklindən (10 m), xırda detallar Esri-nin net şəklindən.
-   Şəkil tapılmasa və ya internet zəif olsa, altdakı adi peyk şəkli görünür. */
-const PC = 'https://planetarycomputer.microsoft.com/api/', IMGS = new Map();
-function tileImg(u) {
-  let p = IMGS.get(u);
-  if (p) { IMGS.delete(u); IMGS.set(u, p); return p; }
-  p = new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => { IMGS.delete(u); no(new Error('tile')); }; i.src = u; });
-  IMGS.set(u, p); if (IMGS.size > 260) IMGS.delete(IMGS.keys().next().value);
-  return p;
-}
-function blur3(a, n, sig) { // üç dəfə orta hesab = hamar bulanıqlıq (iPhone-da canvas filter yoxdur)
-  const r = Math.round(sig); if (r < 1) return a;
-  let s = a, d = new Float32Array(n * n); const w = 2 * r + 1, own = new Float32Array(a); s = own;
-  for (let k = 0; k < 6; k++) { // hər keçid sətirləri hamarlayıb çevirir
-    for (let y = 0; y < n; y++) {
-      const o = y * n; let t = s[o] * (r + 1); for (let i = 1; i <= r; i++) t += s[o + i];
-      for (let x = 0; x < n; x++) { d[x * n + y] = t / w; t += s[o + Math.min(n - 1, x + r + 1)] - s[o + Math.max(0, x - r)]; }
-    }
-    const q = s; s = d; d = q;
-  }
-  return s;
-}
-function mixTile(c, url) {
-  const M = 32, N = 256 + 2 * M, z = c.z + 1, pz = Math.min(z, 14), f = 2 ** (z - pz), w = 256 / f, mpp = 156543 * Math.cos(rad(MAP.m.getCenter().lat)) / 2 ** z;
-  const near = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) near.push([a, b]);
-  const px = Math.floor(c.x / f), py = Math.floor(c.y / f), ox = (c.x - px * f) * w, oy = (c.y - py * f) * w, m = M / f;
-  const get = (l, mk) => Promise.all(l.map(([a, b]) => { const p = tileImg(mk(a, b)).then(i => ({ i, a, b })); return a || b ? p.catch(() => null) : p; }));
-  const sNear = near.filter(([a, b]) => (!a || (a < 0 ? ox < m : ox + w + m > 256)) && (!b || (b < 0 ? oy < m : oy + w + m > 256)));
-  return Promise.all([get(sNear, (a, b) => url(pz, px + a, py + b)), get(near, (a, b) => TILE + 'World_Imagery/MapServer/tile/' + z + '/' + (c.y + b) + '/' + (c.x + a))]).then(([S, E]) => {
-    const pix = (list, k, x0, y0) => {
-      const g = Object.assign(document.createElement('canvas'), { width: N, height: N }).getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
-      const mid = list.find(t => t && !t.a && !t.b); g.drawImage(mid.i, 0, 0, N, N);
-      list.forEach(t => { if (t) g.drawImage(t.i, x0 + t.a * 256 * k, y0 + t.b * 256 * k, 256 * k, 256 * k); });
-      return g.getImageData(0, 0, N, N).data;
-    };
-    const s = pix(S, f, M - ox * f, M - oy * f), e = pix(E, 1, M, M), ch = [0, 1, 2].map(j => { const a = new Float32Array(N * N); for (let i = 0; i < a.length; i++) a[i] = s[i * 4 + j]; return blur3(a, N, Math.min(9, 5 / mpp)); });
-    const y = new Float32Array(N * N); for (let i = 0; i < y.length; i++) y[i] = e[i * 4] * .3 + e[i * 4 + 1] * .59 + e[i * 4 + 2] * .11;
-    const B = blur3(y, N, Math.max(2, Math.min(10, 12 / mpp))), F = blur3(y, N, 1), out = new ImageData(256, 256), D = out.data;
-    for (let v = 0; v < 256; v++) for (let u = 0; u < 256; u++) {
-      const i = (v + M) * N + u + M, o = (v * 256 + u) * 4, l = ch[0][i] * .3 + ch[1][i] * .59 + ch[2][i] * .11, d = Math.max(-60, Math.min(70, 1.55 * (y[i] - B[i]) + .9 * (y[i] - F[i])));
-      for (let j = 0; j < 3; j++) D[o + j] = ((l + (ch[j][i] - l) * .8) * 2 - 58) * 1.18 + 58 + d;
-      D[o + 3] = s[i * 4 + 3] < 250 || (ch[0][i] + ch[1][i] + ch[2][i] < 3) ? 0 : 255;
-    }
-    return out;
-  });
-}
-function freshLayer() {
-  const Mix = L.GridLayer.extend({
-    createTile(c, done) {
-      const t = document.createElement('canvas'), it = MAP.fresh; t.width = t.height = 256;
-      if (!it) { setTimeout(() => done(null, t), 0); return t; }
-      const url = (z, x, y) => `${PC}data/v1/item/tiles/WebMercatorQuad/${z}/${x}/${y}@1x?collection=sentinel-2-l2a&item=${it.id}&assets=visual&resampling=cubic`;
-      mixTile(c, url).then(d => t.getContext('2d').putImageData(d, 0, 0)).catch(() => {}).then(() => done(null, t));
-      return t;
-    },
-    _initTile(t) { L.GridLayer.prototype._initTile.call(this, t); const z = this.getTileSize(); t.style.width = z.x + 1 + 'px'; t.style.height = z.y + 1 + 'px'; }
-  });
-  return new Mix({ tileSize: 128, minZoom: 12, maxNativeZoom: 17, maxZoom: 20, zIndex: 50, className: 'sat2', attribution: 'Sentinel-2 (Copernicus)' });
-}
-let FRESH_BUSY = false;
-async function freshFind() { // xəritənin ortası üçün ən son az buludlu şəkil
-  if (FRESH_BUSY || MAP.base !== 'new' || MAP.m.getZoom() < 12) return;
-  const c = MAP.m.getCenter(), x = +c.lng.toFixed(2), y = +c.lat.toFixed(2), b = MAP.fresh && MAP.fresh.box;
-  if (b && x > b[0] && x < b[2] && y > b[1] && y < b[3]) return;
-  FRESH_BUSY = true;
-  try {
-    for (const cl of [12, 40]) {
-      const r = await fetch(PC + 'stac/v1/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collections: ['sentinel-2-l2a'], intersects: { type: 'Point', coordinates: [x, y] }, datetime: new Date(Date.now() - 150 * 864e5).toISOString().slice(0, 10) + 'T00:00:00Z/..', query: { 'eo:cloud_cover': { lt: cl } }, sortby: [{ field: 'datetime', direction: 'desc' }], limit: 1 }) });
-      const i = r.ok && ((await r.json()).features || [])[0];
-      if (i) { MAP.fresh = { id: i.id, date: i.properties.datetime.slice(0, 10), box: [x - .2, y - .15, x + .2, y + .15] }; MAP.mix.redraw(); mapPanel(); break; }
-    }
-  } catch (e) {}
-  FRESH_BUSY = false;
-}
-
 function mountMap() {
   const slot = document.getElementById('mapSlot');
   if (!slot) { if (MAP.gps && !MAP.mode) stopGps(); return; }
@@ -3330,10 +3255,8 @@ function mountMap() {
     const o = { maxNativeZoom: 18, maxZoom: 20 };
     // peyk şəkli: sıx ekranda (noutbuk, telefon) bir pillə dəqiq şəkil; qonşu parçalar arasında cizgi qalmasın deyə hər parça 1px böyük
     const hd = window.devicePixelRatio > 1, Sat = L.TileLayer.extend({ _initTile(t) { L.TileLayer.prototype._initTile.call(this, t); const z = this.getTileSize(); t.style.width = z.x + 1 + 'px'; t.style.height = z.y + 1 + 'px'; } });
-    const esri = new Sat(TILE + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: 'Peyk şəkli: Esri, Maxar, Earthstar Geographics', className: 'sat' }, o, hd ? { tileSize: 128, zoomOffset: 1, maxNativeZoom: 17 } : {})), names = L.tileLayer(TILE + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', Object.assign({ zIndex: 60 }, o));
-    MAP.layers.sat = L.layerGroup([esri, names]);
-    MAP.layers.new = L.layerGroup([esri, MAP.mix = freshLayer(), names]);
-    m.on('moveend', freshFind);
+    MAP.layers.sat = L.layerGroup([new Sat(TILE + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: 'Peyk şəkli: Esri, Maxar, Earthstar Geographics', className: 'sat' }, o, hd ? { tileSize: 128, zoomOffset: 1, maxNativeZoom: 17 } : {})),
+      L.tileLayer(TILE + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', o)]);
     MAP.layers.map = L.tileLayer(TILE + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', Object.assign({ attribution: 'Xəritə: Esri, HERE, Garmin, © OpenStreetMap' }, o));
     MAP.layers[MAP.base].addTo(m);
     MAP.fields = L.layerGroup().addTo(m); MAP.draw = L.layerGroup().addTo(m); MAP.me = L.layerGroup().addTo(m);
@@ -3409,7 +3332,7 @@ function mapPanel() {
   }
   const d = readDraft();
   el.innerHTML = `<div class="mp">${d ? `<div class="alert">Yarımçıq çəkilmiş sahə var (${d.pts.length} nöqtə). <a href="#" data-a="mapResume">Davam et</a> · <a href="#" data-a="mapDrop">Sil</a></div>` : ''}
-    <div class="row">${b('mapStart', '+ Sahə çək', 'pri')}${b('mapLocate', 'Mənim yerim')}${DB.fields.some(hasGeo) ? b('mapFit', 'Hamısını göstər') : ''}${[['new', 'Təzə xəritə'], ['sat', 'Köhnə peyk şəkli'], ['map', 'Adi xəritə']].filter(x => x[0] !== MAP.base).map(x => b('mapBase', x[1], '', `data-k="${x[0]}"`)).join('')}</div>${MAP.base === 'new' && MAP.fresh ? `<p class="hint" style="margin:10px 0 0">Rənglər ${fmtD(MAP.fresh.date)} tarixli peyk şəklindəndir. Xırda cizgilər köhnə şəkildən götürülüb.</p>` : ''}</div>`;
+    <div class="row">${b('mapStart', '+ Sahə çək', 'pri')}${b('mapLocate', 'Mənim yerim')}${DB.fields.some(hasGeo) ? b('mapFit', 'Hamısını göstər') : ''}${b('mapBase', MAP.base === 'sat' ? 'Adi xəritə' : 'Peyk şəkli')}</div></div>`;
 }
 
 /* --- GPS --- */
@@ -3463,7 +3386,7 @@ A.mapWalk = () => {
 };
 A.mapLocate = () => startGps(true);
 A.mapFit = () => { MAP.sel = ''; drawFields(); mapPanel(); fitMap(true); };
-A.mapBase = ds => { MAP.layers[MAP.base].remove(); MAP.base = ds.k; MAP.layers[MAP.base].addTo(MAP.m); mapPanel(); freshFind(); };
+A.mapBase = () => { MAP.layers[MAP.base].remove(); MAP.base = MAP.base === 'sat' ? 'map' : 'sat'; MAP.layers[MAP.base].addTo(MAP.m); mapPanel(); };
 A.mapSelect = ds => { if (MAP.mode) return toast('Əvvəl çəkilən sahəni yadda saxlayın və ya ləğv edin'); MAP.sel = ds.id; VIEW.p.id = ds.id; drawFields(); mapPanel(); fitMap(true); mapScroll(); };
 A.mapRemove = ds => confirmBox(`<b>${esc(field(ds.id).name)}</b> sahəsinin sərhədi xəritədən silinsin? Xərc, gəlir və digər qeydlər qalacaq.`, () => { delete field(ds.id).geo; MAP.sel = ''; VIEW.p.id = ''; });
 A.mapSave = () => {
