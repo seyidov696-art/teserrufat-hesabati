@@ -873,6 +873,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .hvp{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#FCFBF7}
 .prw{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line2)}.prw label{flex:1;font-size:15px}.prw label span{color:var(--muted);font-size:13px}.prw input{width:130px;height:40px;border:1px solid #CFCABB;border-radius:10px;padding:0 10px}
 .hvx{height:44px;width:44px;flex:0 0 44px}
+/* görülən işlər */
+.fwh td{background:#F3F0E6}.fwp{width:96px;height:38px;text-align:right;border:1px solid #CFCABB;border-radius:10px;padding:0 10px;background:#fff}
+@media print{.fwp{border:0;height:auto}}
 /* xəritə */
 .mapcard{overflow:hidden}
 #map{height:min(62vh,640px);min-height:340px;position:relative;z-index:0;isolation:isolate;background:#DDE3D6;font-family:inherit}
@@ -1460,7 +1463,7 @@ function pageArea() {
       ${preset === 'custom' ? `<input type="date" aria-label="Başlanğıc" data-change="rfrom" value="${R.from}" style="${dt}"><input type="date" aria-label="Son" data-change="rto" value="${R.to}" style="${dt}">` : ''}</div>
     <div class="grid g4"><div class="card pad stat"><div class="l">Gəlir</div><div class="v pos">${fmt(S.inc)}</div></div><div class="card pad stat"><div class="l">Xərc</div><div class="v neg">${fmt(S.cost)}</div>${S.ha && S.cost ? `<div class="sub" style="font-size:13px;color:var(--muted)">${fmt(r2(S.cost / S.ha))}/ha</div>` : ''}</div><div class="card pad stat dark"><div class="l">Mənfəət</div><div class="v">${fmt(S.profit)}</div></div><div class="card pad stat"><div class="l">Məhsul</div><div class="v" style="font-size:18px">${cropTxt(S.crop)}</div></div></div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Sahələr (${S.n})</h3></div>${S.n ? `<div class="tw"><table><thead><tr><th>Sahə</th><th>Bitki</th><th class="n">ha</th><th class="n">Məhsul</th><th class="n">Gəlir</th><th class="n">Xərc</th><th class="n">Xərc/ha</th><th class="n">Mənfəət</th></tr></thead><tbody>
-      ${S.rows.map(r => `<tr><td><a href="#" data-a="go" data-p="field" data-id="${r.f.id}"><b>${esc(r.f.name)}</b></a></td><td>${esc(r.f.crop ? itemName(r.f.crop) : '—')}</td><td class="n">${fmtN(r.f.ha)}</td><td class="n">${cropTxt(fieldCrop(r.f.id, R))}</td><td class="n">${fmt(r.inc)}</td><td class="n">${fmt(r.cost)}</td><td class="n">${num(r.f.ha) ? fmt(r2(r.cost / num(r.f.ha))) : '—'}</td><td class="n ${r.profit >= 0 ? 'pos' : 'neg'}"><b>${fmt(r.profit)}</b></td></tr>`).join('')}
+      ${S.rows.map(r => `<tr><td><a href="#" data-a="go" data-p="field" data-id="${r.f.id}"><b>${esc(r.f.name)}</b></a><div class="no-print"><a href="#" data-a="go" data-p="fwork" data-id="${r.f.id}" style="font-size:13.5px">Görülən işlər ›</a></div></td><td>${esc(r.f.crop ? itemName(r.f.crop) : '—')}</td><td class="n">${fmtN(r.f.ha)}</td><td class="n">${cropTxt(fieldCrop(r.f.id, R))}</td><td class="n">${fmt(r.inc)}</td><td class="n">${fmt(r.cost)}</td><td class="n">${num(r.f.ha) ? fmt(r2(r.cost / num(r.f.ha))) : '—'}</td><td class="n ${r.profit >= 0 ? 'pos' : 'neg'}"><b>${fmt(r.profit)}</b></td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="2">Cəmi</td><td class="n">${fmtN(S.ha)}</td><td class="n">${cropTxt(S.crop)}</td><td class="n">${fmt(S.inc)}</td><td class="n">${fmt(S.cost)}</td><td class="n">${S.ha ? fmt(r2(S.cost / S.ha)) : '—'}</td><td class="n">${fmt(S.profit)}</td></tr></tfoot></table></div>` : '<div class="empty">Bu ərazidə hələ sahə yoxdur. <b>Sahələri yerləşdir</b> düyməsi ilə siyahıdan seçin.</div>'}</div>
     ${S.rows.some(r => r.inc || r.cost) ? `<div class="card pad" style="margin-top:16px">${barsHtml(S.rows.map(r => ({ name: r.f.name, inc: r.inc, cost: r.cost })))}</div>` : ''}`
   };
@@ -1474,7 +1477,7 @@ function pageFields() {
   const cards = loose.map(f => {
     const s = fieldStats(f.id);
     return `<div class="card"><div class="card-h"><div><h3>${esc(f.name)}</h3><div class="sub" style="font-size:13.5px;color:var(--muted)">${esc(f.crop ? itemName(f.crop) : 'Bitki seçilməyib')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}</div></div>
-      <div class="row"><button type="button" class="btn sm" data-a="go" data-p="field" data-id="${f.id}">Aç</button><button type="button" class="icon-btn" data-a="edit_field" data-id="${f.id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_field" data-id="${f.id}" aria-label="Sil">${ICON.del}</button></div></div>
+      <div class="row"><button type="button" class="btn sm" data-a="go" data-p="fwork" data-id="${f.id}">Görülən işlər</button><button type="button" class="btn sm" data-a="go" data-p="field" data-id="${f.id}">Aç</button><button type="button" class="icon-btn" data-a="edit_field" data-id="${f.id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_field" data-id="${f.id}" aria-label="Sil">${ICON.del}</button></div></div>
       ${stat3(s, fieldCrop(f.id))}</div>`;
   }).join('');
   return {
@@ -1498,7 +1501,7 @@ function fieldForm(f) {
     const an = String(d.areaNm || '').trim().replace(/\s+/g, ' '); if (d.area === NEW_ID && !an) return 'Yeni ərazinin adını yazın.';
     if (d.area === NEW_ID) { const ex = DB.areas.find(a => normName(a.name) === normName(an)); if (ex) d.area = ex.id; else { d.area = uid(); DB.areas.push({ id: d.area, name: an }); } }
     const obj = { id: f.id || uid(), name: d.name.trim(), crop: d.crop, ha: num(d.ha), season: d.season.trim(), note: d.note.trim(), area: d.area };
-    if (f.id) Object.assign(field(f.id), obj); else DB.fields.push(obj);
+    if (f.id) Object.assign(field(f.id), obj); else { DB.fields.push(obj); VIEW.page = 'fwork'; VIEW.p = { id: obj.id }; }
   }, { onInput: fm => show(fm, 'arBox', fv(fm, 'area') === NEW_ID) });
 }
 A.newField = ds => fieldForm(ds && ds.area ? { season: DB.settings.season, area: ds.area } : null);
@@ -1508,6 +1511,85 @@ A.del_field = ds => {
   if (used) return openModal('Silmək olmur', `<p style="margin:0">Bu sahəyə aid xərc, yığım və ya satış qeydləri var. Əvvəl həmin qeydləri silin.</p>`, null);
   confirmBox(`<b>${esc(field(ds.id).name)}</b> silinsin?`, () => { DB.fields = DB.fields.filter(f => f.id !== ds.id); });
 };
+
+/* ---------- 🌱 Sahədə görülən işlər: nə səpilib, nə vurulub, qiyməti və cəmi ----------
+   Hər sətir adi xərcdir (DB.expenses), fw xanasında iş, mal, miqdar və qiymət saxlanır: hesabatlara özü düşür. */
+const FW = [
+  { id: 'sum', t: 'Şum və torpaq işləri', cat: 'Şum / torpaq işi', u: 'ha', s: ['Şum', 'Mala', 'Disk', 'Kultivasiya'] },
+  { id: 'toxum', t: 'Səpin (toxum)', cat: 'Toxum', u: 'kq', s: ['Buğda toxumu', 'Arpa toxumu', 'Səpin haqqı'] },
+  { id: 'gubre', t: 'Gübrə (səpinlə birgə)', cat: 'Gübrə', u: 'kq', s: ['Ammofos', 'Diammofos', 'NPK', 'Superfosfat'] },
+  { id: 'azot', t: 'Üstünə vurulan gübrə (azot, karbamid)', cat: 'Gübrə', u: 'kq', s: ['Azot (ammonium nitrat)', 'Karbamid', 'Maye gübrə'] },
+  { id: 'derman', t: 'Dərman', cat: 'Dərman (pestisid)', u: 'l', s: ['Alaq otu dərmanı', 'Göbələk dərmanı', 'Həşərat dərmanı', 'Dərmanlama haqqı'] },
+  { id: 'su', t: 'Suvarma', cat: 'Su / suvarma', u: 'dəfə', s: ['Suvarma'] },
+  { id: 'bicin', t: 'Biçin və daşınma', cat: 'Biçin', u: 'ha', s: ['Biçin (kombayn)', 'Daşınma', 'Presləmə'] },
+  { id: 'diger', t: 'Digər xərclər', cat: 'Digər', u: 'ədəd', s: ['Torpaq icarəsi'] }
+];
+const FW_UNITS = ['kq', 't', 'l', 'kisə', 'ədəd', 'ha', 'saat', 'gün', 'dəfə'];
+const fwOf = id => FW.find(x => x.id === id) || FW[FW.length - 1];
+const fwSum = w => r2((num(w.q) || 1) * num(w.price)); // miqdar boşdursa, yazılan qiymət ümumi məbləğdir
+const fwNote = w => [w.name + (num(w.q) ? ' ' + fmtQ(w.q, w.u) : ''), w.note].filter(Boolean).join(' · ');
+// başqa bölmələrdən gələn xərcin (işçi, texnika, adi xərc) hansı işə aid olduğu
+function fwGuess(l) {
+  const o = l.kind === 'accrual' ? byId('accruals', l.ref) : l.kind === 'job' ? byId('jobs', l.ref) : null, x = normName((o && o.work) || '') + ' ' + normName(l.cat), has = r => r.test(x);
+  if (has(/biçin|daşınma|pres|kombayn/)) return 'bicin'; if (has(/səpin|toxum/) && !has(/gübrə/)) return 'toxum'; if (has(/azot|karbamid/)) return 'azot'; if (has(/gübrə/)) return 'gubre';
+  if (has(/dərman/)) return 'derman'; if (has(/suvarma/)) return 'su'; if (has(/şum|mala|disk|kultiv|torpaq işi/)) return 'sum'; return 'diger';
+}
+function fwRows(f, R) {
+  const rows = costLines(R).filter(l => l.fieldId === f.id).map(l => {
+    const e = l.kind === 'expense' ? byId('expenses', l.ref) : null, w = e && e.fw;
+    if (w) return { g: w.w, date: l.date, name: w.name, sub: w.note, q: num(w.q), u: w.u, price: num(w.price), sum: l.amount, id: e.id, own: true, type: 'expense' };
+    const a = l.kind === 'accrual' ? byId('accruals', l.ref) : null;
+    return { g: fwGuess(l), date: l.date, name: a && a.work ? a.work : l.cat, sub: [l.src === 'Xərc' ? '' : l.src, a ? (worker(a.workerId) || {}).name : l.note].filter(Boolean).join(': '), q: a ? accQty(a) : 0, u: a ? wp(accPay(a)).u : '', price: a && accQty(a) ? num(a.rate) : 0, sum: l.amount, id: l.ref, type: l.kind };
+  });
+  DB.moves.filter(m => m.type === 'out' && m.fieldId === f.id && inRange(m.date, R)).forEach(m => { const n = normName(itemName(m.itemId)); rows.push({ g: /azot|karbamid|selitra/.test(n) ? 'azot' : /gübrə|ammofos|npk/.test(n) ? 'gubre' : /toxum|buğda|arpa/.test(n) ? 'toxum' : (item(m.itemId) || {}).module === 'derman' || /dərman/.test(n) ? 'derman' : 'diger', date: m.date, name: itemName(m.itemId), sub: 'Anbardan götürülüb: ' + storeName(m.storeId), q: -num(m.qty), u: itemUnit(m.itemId), price: 0, sum: 0, id: m.id, type: 'move', stock: true }); });
+  return rows.sort((a, b) => a.date.localeCompare(b.date));
+}
+function pageFwork() {
+  const f = field(VIEW.p.id); if (!f) { VIEW.page = 'fields'; return pageFields(); }
+  VIEW.p.preset = VIEW.p.preset || 'all';
+  const { preset, R, label } = reportRange(), rows = fwRows(f, R), total = sum(rows, r => r.sum), ha = num(f.ha), noP = rows.filter(r => r.own && !r.sum).length, dt = 'height:40px;border-radius:10px;border:1px solid #CFCABB;padding:0 10px';
+  const tr = r => `<tr><td>${fmtD(r.date)}</td><td><b>${esc(r.name)}</b>${r.sub ? `<div style="font-size:13px;color:var(--muted)">${esc(r.sub)}</div>` : ''}</td><td class="n">${r.q ? fmtQ(r.q, ulabel(r.u)) : '—'}${r.q && ha && !['ha', 'hektar', 'dəfə', 'gün', 'saat'].includes(r.u) ? `<div style="font-size:13px;color:var(--muted)">${fmtN(r2(r.q / ha))} ${esc(ulabel(r.u))}/ha</div>` : ''}</td>
+      <td class="n">${r.own ? `<input class="fwp" aria-label="Qiymət, ${esc(r.name)}" inputmode="decimal" autocomplete="off" placeholder="qiymət" data-change="fwp:${r.id}" value="${numS(r.price)}"><div style="font-size:12.5px;color:var(--muted)">${r.q ? '₼ / 1 ' + esc(ulabel(r.u)) : '₼, ümumi'}</div>` : r.price ? wmoney(r.price) : '—'}</td>
+      <td class="n"><b>${r.stock ? '—' : fmt(r.sum)}</b></td>${rowActs(r.type, r.id, r.stock)}</tr>`;
+  const body = FW.map(g => { const l = rows.filter(r => r.g === g.id), t = sum(l, r => r.sum);
+    return `<tr class="fwh"><td colspan="4"><b>${g.t}</b></td><td class="n"><b>${l.length ? fmt(t) : ''}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="newFwork" data-field="${f.id}" data-w="${g.id}">+ Yaz</button></td></tr>${l.map(tr).join('')}`; }).join('');
+  return {
+    title: esc(f.name) + ': görülən işlər', navId: 'fields', sub: `${f.crop ? esc(itemName(f.crop)) + ' · ' : ''}${fmtN(ha)} ha · ${esc(label)}`,
+    actions: `<button type="button" class="btn" data-a="go" data-p="field" data-id="${f.id}">← ${esc(f.name)}</button><button type="button" class="btn" data-a="print">PDF / Çap</button><button type="button" class="btn pri" data-a="newFwork" data-field="${f.id}">+ İş yaz</button>`,
+    body: `<div class="row no-print" style="margin-bottom:16px">${periodSeg(preset, `data-p="fwork" data-id="${f.id}"`)}
+      ${preset === 'custom' ? `<input type="date" aria-label="Başlanğıc" data-change="rfrom" value="${R.from}" style="${dt}"><input type="date" aria-label="Son" data-change="rto" value="${R.to}" style="${dt}">` : ''}</div>
+    <div class="grid g4"><div class="card pad stat dark"><div class="l">Cəmi xərc</div><div class="v">${fmt(total)}</div></div><div class="card pad stat"><div class="l">1 hektara düşən</div><div class="v">${ha ? fmt(r2(total / ha)) : '—'}</div></div></div>
+    ${noP ? `<div class="no-print" style="margin-top:14px;padding:12px 16px;border-radius:12px;background:#FFF3CF;border:1px solid #EBD48A;color:#5C4300">${noP} işin qiyməti hələ yazılmayıb. Qarşısındakı xanaya yazın, cəm özü hesablanacaq.</div>` : ''}
+    <div class="card" style="margin-top:16px"><div class="tw"><table><thead><tr><th>Tarix</th><th>Nə edilib, nə vurulub</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəm</th><th></th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">Ümumi cəm</td><td class="n">${fmt(total)}</td><td></td></tr></tfoot></table></div></div>`
+  };
+}
+function fworkForm(e, pre) {
+  const w = (e && e.fw) || { w: (pre && pre.w) || '', u: '' }, f = field(e ? e.fieldId : pre.field); if (!f) return;
+  openModal(e ? 'İşi dəyiş' : 'Görülən iş: ' + f.name, `<div class="form">
+    ${F('Hansı iş', 'w', sel('w', opts(FW.map(g => ({ v: g.id, t: g.t })), w.w, '— seçin —')))}${F('Tarix', 'date', inp('date', e ? e.date : todayStr(), 'date'))}
+    ${F('Nə səpilib / nə vurulub', 'name', inp('name', w.name, 'text', 'list="fwNames" autocomplete="off"') + '<datalist id="fwNames"></datalist>', 'full', '<span id="fwEx"></span>')}
+    <div class="fld">${lbl('Miqdar', 'q')}<div class="qrow">${numInp('q', numS(w.q))}<select name="u" class="usel" aria-label="Vahid">${opts(FW_UNITS.map(u => ({ v: u, t: ulabel(u) })), w.u || 'kq')}</select></div><div class="hint" id="fwHa"></div></div>
+    <div class="fld"><label for="f_price" id="fwPl"></label>${numInp('price', numS(w.price))}<div class="hint">Sonra da yaza bilərsiniz</div></div>
+    ${F('Qeyd', 'note', inp('note', w.note), 'full')}
+    <div class="full" style="font-size:17px"><b id="fwT"></b></div></div>`, d => {
+    if (!d.w) return 'Hansı iş olduğunu seçin.'; if (!d.name.trim()) return 'Nə səpildiyini və ya nə vurulduğunu yazın.';
+    const x = { w: d.w, name: d.name.trim(), q: num(d.q), u: d.u, price: num(d.price), note: d.note.trim() };
+    const obj = { id: e ? e.id : uid(), date: d.date || todayStr(), cat: fwOf(d.w).cat, amount: fwSum(x), fieldId: f.id, module: 'taxil', note: fwNote(x), fw: x };
+    if (e) Object.assign(byId('expenses', e.id), obj); else DB.expenses.push(Object.assign({ machineId: '', parts: [], personId: '', pay: 'nagd', paidNow: 0 }, obj));
+  }, { onInput: fm => {
+    const g = FW.find(x => x.id === fv(fm, 'w')), q = num(fv(fm, 'q')), u = fv(fm, 'u'), pr = num(fv(fm, 'price'));
+    if (g && fm.dataset.w !== g.id) { if (!(e && !fm.dataset.w)) fm.querySelector('[name=u]').value = g.u; fm.dataset.w = g.id; fm.querySelector('#fwNames').innerHTML = g.s.map(n => `<option value="${esc(n)}">`).join(''); fm.querySelector('#fwEx').textContent = 'Məs: ' + g.s.join(', '); return fm.dispatchEvent(new Event('input')); }
+    fm.querySelector('#fwPl').textContent = q ? `Qiymət (1 ${ulabel(u)}), ₼` : 'Ümumi məbləğ, ₼';
+    fm.querySelector('#fwHa').textContent = q && num(f.ha) && !['ha', 'dəfə', 'gün', 'saat'].includes(u) ? `1 hektara ${fmtN(r2(q / num(f.ha)))} ${ulabel(u)} düşür` : '';
+    fm.querySelector('#fwT').textContent = pr ? 'Cəm: ' + fmt(fwSum({ q, price: pr })) : '';
+  } });
+}
+A.newFwork = ds => fworkForm(null, ds);
+// səhifədə qiymət xanasına yazanda cəm dərhal hesablanır
+function fwPrice(id, v) {
+  const e = byId('expenses', id); if (!e || !e.fw) return; e.fw.price = num(v); e.amount = fwSum(e.fw); save();
+  setTimeout(() => { const a = document.activeElement, k = a && a.dataset && a.dataset.change; if (MODAL) return; render(); if (k) { const n = document.querySelector(`[data-change="${k}"]`); if (n) { n.focus(); if (n.select) n.select(); } } }, 0);
+}
 
 function pageField() {
   const f = field(VIEW.p.id); if (!f) { VIEW.page = 'fields'; return pageFields(); }
@@ -1545,7 +1627,7 @@ function pageField() {
       ${sales.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Məhsul</th><th>Haradan</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəmi</th></tr></thead><tbody>${sales.map(x => `<tr><td>${fmtD(x.date)}</td><td>${esc(itemName(x.itemId))}</td><td>${esc(saleFrom(x))}</td><td class="n">${fmtQ(x.qty, itemUnit(x.itemId))}</td><td class="n">${fmt(x.price)}</td><td class="n"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Satış yoxdur</div>'}
     </div>`;
   return { title: esc(f.name), navId: 'fields', sub: `${esc(f.crop ? itemName(f.crop) : '')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}`, body,
-    actions: `<button type="button" class="btn" data-a="go" ${area(f.area) ? `data-p="area" data-id="${f.area}" data-preset="all">← ${esc(area(f.area).name)}` : 'data-p="fields">← Sahələr'}</button>${hasGeo(f) ? `<button type="button" class="btn" data-a="go" data-p="map" data-id="${f.id}">Xəritədə göstər</button>` : `<button type="button" class="btn" data-a="mapStart" data-id="${f.id}">Xəritədə çək</button>`}<button type="button" class="btn" data-a="print">PDF / Çap</button>` };
+    actions: `<button type="button" class="btn" data-a="go" ${area(f.area) ? `data-p="area" data-id="${f.area}" data-preset="all">← ${esc(area(f.area).name)}` : 'data-p="fields">← Sahələr'}</button>${hasGeo(f) ? `<button type="button" class="btn" data-a="go" data-p="map" data-id="${f.id}">Xəritədə göstər</button>` : `<button type="button" class="btn" data-a="mapStart" data-id="${f.id}">Xəritədə çək</button>`}<button type="button" class="btn" data-a="print">PDF / Çap</button><button type="button" class="btn pri" data-a="go" data-p="fwork" data-id="${f.id}">Görülən işlər və qiymətlər</button>` };
 }
 
 /* ---------- 🏬 Anbarlar və pul yerləri ---------- */
@@ -2486,7 +2568,7 @@ function expenseForm(e, pre) {
 }
 A.newExpense = ds => expenseForm(null, ds ? { field: ds.field, module: ds.module, machine: ds.machine } : {});
 A.newMachExp = () => expenseForm(null, { machine: '?' });
-A.edit_expense = ds => (byId('expenses', ds.id).items || []).length ? A.edit_buy(ds) : expenseForm(Object.assign({}, byId('expenses', ds.id)));
+A.edit_expense = ds => byId('expenses', ds.id).fw ? fworkForm(byId('expenses', ds.id)) : (byId('expenses', ds.id).items || []).length ? A.edit_buy(ds) : expenseForm(Object.assign({}, byId('expenses', ds.id)));
 A.del_expense = ds => isBuy(byId('expenses', ds.id)) ? A.del_buy(ds) : confirmBox('Bu xərc silinsin?', () => { DB.expenses = DB.expenses.filter(x => x.id !== ds.id); DB.ppays = DB.ppays.filter(x => x.expId !== ds.id); });
 
 /* ---------- 🛒 Alış: kənardan alınan mallar ----------
@@ -3493,7 +3575,7 @@ A.mapSave = () => {
 
 /* ---------- marşrut və başlanğıc ---------- */
 const ROUTES = {
-  home: pageHome, fields: pageFields, field: pageField, area: pageArea, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, worker: pageWorker, workers: pageWorkers,
+  home: pageHome, fields: pageFields, field: pageField, fwork: pageFwork, area: pageArea, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, worker: pageWorker, workers: pageWorkers,
   buys: pageBuys, sales: () => pageSales(), expenses: () => pageExpenses(), debts: pageDebts, persons: pagePersons, person: pagePerson, reports: pageReports, settings: pageSettings,
   mod_ferma: () => pageModule('ferma'), mod_findiq: () => pageModule('findiq'), mod_derman: () => pageModule('derman')
 };
@@ -3537,6 +3619,7 @@ document.addEventListener('change', e => {
   if (k === 'rfrom' || k === 'rto') { VIEW.p.preset = 'custom'; VIEW.p[k === 'rfrom' ? 'from' : 'to'] = el.value; render(); }
   if (k === 'restore' && el.files[0]) { restoreFrom(el.files[0]); el.value = ''; }
   if (k === 'pq') { VIEW.p.q = el.value; render(); }
+  if (k.startsWith('fwp:')) return fwPrice(k.slice(4), el.value);
   if (k.startsWith('f:')) { const f = k.slice(2); VIEW.p[f] = el.value; if (f === 'pfrom' || f === 'pto') VIEW.p.per = 'custom'; render(); }
   if (k === 'pfrom' || k === 'pto') { VIEW.p.per = 'custom'; VIEW.p[k] = el.value; render(); }
 });
