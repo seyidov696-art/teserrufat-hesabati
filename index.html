@@ -2824,7 +2824,7 @@ function reportData() {
 }
 /* ---------- 🛒 TapAgro: aqrar mallar saytında axtarış (sayt başqa səhifənin içində açılmağa icazə vermir) ---------- */
 const TA = 'https://tapagro.az';
-const TA_LINKS = [['Toxum və tinglər', '/mehsullar/kateqoriyalar/toxum-ve-tinglerr', 'sprout', '#2E6B3A'], ['Gübrə və pestisidlər', '/mehsullar/kateqoriyalar/gubre-ve-pestisidler', 'bottle', '#0F6E8C'], ['Texnika və avadanlıqlar', '/mehsullar/kateqoriyalar/texnika-v-avadanliqlar', 'tractor', '#B5541C'], ['Aqro xidmətlər', '/mehsullar/kateqoriyalar/aqro-xidm-tl-r', 'gear', '#5A5A5A'], ['Fermer məhsulları', '/mehsullar/kateqoriyalar/fermer-mehsullari', 'bag', '#9A6B00'], ['Damazlıq heyvanlar', '/mehsullar/kateqoriyalar/damazliq-heyvanlar', 'house', '#5E6B1F'], ['Mağazalar', '/magazalar', 'cart', '#1F6F6B'], ['Aqronomlar', '/aqronomlar', 'person', '#2F5D8A'], ['Baytarlar', '/baytarlar', 'users', '#A0306A'], ['Saytın özü', '/', 'home', '#178A4C']];
+const TA_LINKS = [['Toxum və tinglər', '/mehsullar/kateqoriyalar/toxum-ve-tinglerr', 'sprout', '#2E6B3A'], ['Gübrə və pestisidlər', '/mehsullar/kateqoriyalar/gubre-ve-pestisidler', 'bottle', 'var(--green)'], ['Texnika və avadanlıqlar', '/mehsullar/kateqoriyalar/texnika-v-avadanliqlar', 'tractor', '#B5541C'], ['Aqro xidmətlər', '/mehsullar/kateqoriyalar/aqro-xidm-tl-r', 'gear', '#5A5A5A'], ['Fermer məhsulları', '/mehsullar/kateqoriyalar/fermer-mehsullari', 'bag', '#9A6B00'], ['Damazlıq heyvanlar', '/mehsullar/kateqoriyalar/damazliq-heyvanlar', 'house', '#5E6B1F'], ['Mağazalar', '/magazalar', 'cart', '#1F6F6B'], ['Aqronomlar', '/aqronomlar', 'person', '#2F5D8A'], ['Baytarlar', '/baytarlar', 'users', '#A0306A'], ['Saytın özü', '/', 'home', '#178A4C']];
 function pageTapagro() {
   const ext = 'target="_blank" rel="noopener"';
   return {
@@ -2832,7 +2832,7 @@ function pageTapagro() {
     actions: `<a class="btn pri" ${ext} href="${TA}/">tapagro.az-ı aç ↗</a>`,
     body: `<div class="card pad"><h3 style="margin-bottom:10px">Malın qiymətini axtar</h3>
       <form action="${TA}/mehsullar" method="get" ${ext} class="row" style="gap:10px;flex-wrap:nowrap"><input name="searchText" required aria-label="Axtarılan mal" placeholder="Məs: karbamid" autocomplete="off" style="flex:1;min-width:0;height:46px;border:1px solid #CFCABB;border-radius:11px;padding:0 14px"><button class="btn pri" type="submit">Axtar ↗</button></form>
-      <div class="chips" style="margin-top:12px">${['Karbamid', 'Ammonium nitrat', 'Ammofos', 'Buğda', 'Arpa', 'Herbisid', 'Funqisid'].map(q => `<a class="chip" style="text-decoration:none;display:inline-flex;align-items:center" ${ext} href="${TA}/mehsullar?searchText=${encodeURIComponent(q)}">${q}</a>`).join('')}</div></div>
+      <div class="chips" style="margin-top:12px">${['Karbamid', 'Ammonium nitrat', 'Ammofos', 'Buğda', 'Arpa', 'Herbisid', 'Funqisid'].map(q => `<a class="btn sm pri" style="text-decoration:none" ${ext} href="${TA}/mehsullar?searchText=${encodeURIComponent(q)}">${q}</a>`).join('')}</div></div>
     <div class="card pad" style="margin-top:16px"><div class="tiles">${TA_LINKS.map(([t, u, i, c]) => `<a class="tile" style="text-decoration:none;color:inherit" ${ext} href="${TA}${u}"><div class="ic" style="background:${c}">${sv(ICON[i], 30).replace('currentColor', '#fff')}</div><span style="text-align:center">${t}</span></a>`).join('')}</div></div>
     <p class="hint" style="margin:14px 4px 0">TapAgro ayrıca saytdır: nəticələr və sifariş orada açılır, internet lazımdır. Təsərrüfat qeydləriniz ora göndərilmir.</p>`
   };
