@@ -1422,7 +1422,8 @@ function areaStats(id, R) {
 }
 const cropTxt = c => Object.entries(c).filter(([, q]) => q).map(([i, q]) => `${esc(itemName(i))} ${fmtQ(q, itemUnit(i))}`).join('<br>') || '—';
 const fieldCrop = (fid, R) => { const c = {}; DB.harvests.forEach(h => { if (h.fieldId === fid && inRange(h.date, R)) c[h.itemId] = r2((c[h.itemId] || 0) + num(h.qty)); }); return c; };
-const stat3 = s => `<div class="pad grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+const stat3 = (s, crop) => `<div class="pad" style="padding-bottom:0"><div class="stat"><div class="l">Biçilən məhsul</div><div class="v" style="font-size:18px">${Object.values(crop).some(q => q) ? cropTxt(crop) : '<span style="color:var(--muted);font-weight:500;font-size:15px">Hələ yazılmayıb</span>'}</div></div></div>
+      <div class="pad grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         <div class="stat"><div class="l">Xərc</div><div class="v neg" style="font-size:18px">${fmt(s.cost)}</div></div>
         <div class="stat"><div class="l">Gəlir</div><div class="v pos" style="font-size:18px">${fmt(s.inc)}</div></div>
         <div class="stat"><div class="l">Mənfəət</div><div class="v ${s.profit >= 0 ? 'pos' : 'neg'}" style="font-size:18px">${fmt(s.profit)}</div></div>
@@ -1469,12 +1470,12 @@ function pageFields() {
   const loose = areaFields(AREA0);
   const acards = areaIds().filter(id => id !== AREA0).map(id => { const s = areaStats(id), go = `data-a="go" data-p="area" data-id="${id}" data-preset="all"`;
     return `<div class="card"><div class="card-h"><div><h3><a href="#" ${go}>📍 ${esc(areaName(id))}</a></h3><div class="sub" style="font-size:13.5px;color:var(--muted)">${s.n} sahə · ${fmtN(s.ha)} ha</div></div>
-      <div class="row"><button type="button" class="btn sm" ${go}>Aç</button><button type="button" class="icon-btn" data-a="edit_area" data-id="${id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_area" data-id="${id}" aria-label="Sil">${ICON.del}</button></div></div>${stat3(s)}</div>`; }).join('');
+      <div class="row"><button type="button" class="btn sm" ${go}>Aç</button><button type="button" class="icon-btn" data-a="edit_area" data-id="${id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_area" data-id="${id}" aria-label="Sil">${ICON.del}</button></div></div>${stat3(s, s.crop)}</div>`; }).join('');
   const cards = loose.map(f => {
     const s = fieldStats(f.id);
     return `<div class="card"><div class="card-h"><div><h3>${esc(f.name)}</h3><div class="sub" style="font-size:13.5px;color:var(--muted)">${esc(f.crop ? itemName(f.crop) : 'Bitki seçilməyib')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}</div></div>
       <div class="row"><button type="button" class="btn sm" data-a="go" data-p="field" data-id="${f.id}">Aç</button><button type="button" class="icon-btn" data-a="edit_field" data-id="${f.id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_field" data-id="${f.id}" aria-label="Sil">${ICON.del}</button></div></div>
-      ${stat3(s)}</div>`;
+      ${stat3(s, fieldCrop(f.id))}</div>`;
   }).join('');
   return {
     title: 'Sahələr', sub: 'Hər sahə üzrə xərc, məhsul və gəlir',
