@@ -1862,16 +1862,13 @@ function pageMachines() {
         <td class="acts no-print"><button type="button" class="btn sm" data-a="go" data-p="machine" data-id="${m.id}">Aç</button> <button type="button" class="btn sm pri" data-a="newExpense" data-machine="${m.id}">+ Xərc</button> <button type="button" class="icon-btn" data-a="edit_machine" data-id="${m.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_machine" data-id="${m.id}" aria-label="Sil">${ICON.del}</button></td></tr>`; }).join('')}
     </tbody></table></div>`;
   };
-  const ex = DB.expenses.filter(e => e.machineId).sort(byDate), jobs = DB.jobs.slice().sort(byDate);
   return {
     title: 'Texnika', sub: 'Hər texnika, sürücüsü və ona çəkilən xərc',
     actions: `<button type="button" class="btn" data-a="newMachine">+ Texnika əlavə et</button><button type="button" class="btn" data-a="newJob">+ İş yaz</button><button type="button" class="btn pri" data-a="newExpense" data-machine="?">+ Texnika xərci</button>`,
     body: `<div class="card pad stat" style="max-width:340px;background:#B5541C;border-color:#B5541C;color:#fff"><div class="l" style="color:#fff">Texnikaya ümumi xərc</div><div class="v">${fmt(total)}</div></div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3><span class="tag own">Öz</span> Öz texnika</h3></div>${block('oz')}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h3><span class="tag rent">İcarə</span> İcarə texnika</h3></div>${block('icare')}</div>
-    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Texnika xərcləri: nə etdik, nə dəyişdik</h3></div>${ex.length ? machExpTable(ex, true) : '<div class="empty">Hələ yazılmayıb. Yağ, təkər, detal dəyişəndə <b>+ Texnika xərci</b> basın.</div>'}</div>
-    <div class="card" style="margin-top:16px"><div class="card-h"><h3>İş qeydləri</h3></div>
-      ${jobs.length ? jobTable(jobs, true) : '<div class="empty">İş yazılmayıb. Texnika sahədə işləyəndə <b>+ İş yaz</b> basın — xərc avtomatik həmin sahəyə yazılır.</div>'}</div>`
+    <p class="hint no-print" style="margin:14px 4px 0">Nə edildiyini görmək üçün texnikanın adına basın.</p>`
   };
 }
 function pageMachine() {
@@ -2085,22 +2082,37 @@ function pageWorkers() {
     const acc = DB.accruals.filter(a => a.workerId === w.id);
     const mw = {}; acc.filter(a => a.date.slice(0, 7) === m0).forEach(a => { const u = wp(accPay(a)).u + (a.work ? ' ' + a.work.toLocaleLowerCase('az') : ''); if (accQty(a)) mw[u] = r2((mw[u] || 0) + accQty(a)); });
     const bal = workerBalance(w.id);
-    return `<tr><td><b>${esc(w.name)}</b><div style="font-size:12.5px;color:var(--muted)">${esc(w.role || '')}${w.phone ? ' · ' + esc(w.phone) : ''}</div></td><td>${w.pay === 'is' ? priceList(w) || 'Görülən işə görə' : `${wp(w.pay).t}<div><b>${wmoney(w.rate)}</b></div>`}</td><td class="n">${Object.entries(mw).map(([u, v]) => `<div>${fmtN(v)} ${esc(u)}</div>`).join('') || '—'}</td><td class="n">${fmt(sum(acc, a => num(a.amount)))}</td><td class="n">${fmt(sum(DB.wpays.filter(p => p.workerId === w.id), p => num(p.amount)))}</td><td class="n ${bal > 0 ? 'neg' : ''}"><b>${fmt(bal)}</b></td>
-      <td class="acts no-print"><button type="button" class="btn sm" data-a="newAccrual" data-worker="${w.id}">${wp(w.pay).b}</button> <button type="button" class="btn sm" data-a="newWPay" data-worker="${w.id}">Ödəniş et</button> <button type="button" class="icon-btn" data-a="edit_worker" data-id="${w.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_worker" data-id="${w.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
+    return `<tr><td><a href="#" data-a="go" data-p="worker" data-id="${w.id}"><b>${esc(w.name)}</b></a><div style="font-size:12.5px;color:var(--muted)">${esc(w.role || '')}${w.phone ? ' · ' + esc(w.phone) : ''}</div></td><td>${w.pay === 'is' ? priceList(w) || 'Görülən işə görə' : `${wp(w.pay).t}<div><b>${wmoney(w.rate)}</b></div>`}</td><td class="n">${Object.entries(mw).map(([u, v]) => `<div>${fmtN(v)} ${esc(u)}</div>`).join('') || '—'}</td><td class="n">${fmt(sum(acc, a => num(a.amount)))}</td><td class="n">${fmt(sum(DB.wpays.filter(p => p.workerId === w.id), p => num(p.amount)))}</td><td class="n ${bal > 0 ? 'neg' : ''}"><b>${fmt(bal)}</b></td>
+      <td class="acts no-print"><button type="button" class="btn sm" data-a="go" data-p="worker" data-id="${w.id}">Aç</button> <button type="button" class="btn sm" data-a="newAccrual" data-worker="${w.id}">${wp(w.pay).b}</button> <button type="button" class="btn sm" data-a="newWPay" data-worker="${w.id}">Ödəniş et</button> <button type="button" class="icon-btn" data-a="edit_worker" data-id="${w.id}" aria-label="Düzəliş et">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_worker" data-id="${w.id}" aria-label="Sil">${ICON.del}</button></td></tr>`;
   }).join('');
-  const ops = [...DB.accruals.map(a => ({ t: 'acc', o: a })), ...DB.wpays.map(p => ({ t: 'pay', o: p }))].sort((a, b) => b.o.date.localeCompare(a.o.date)).slice(0, 60);
   const totalBal = sum(DB.workers, w => Math.max(0, workerBalance(w.id)));
   return {
     title: 'İşçilər', sub: `${DB.workers.length} nəfər · ödənilməmiş borc ${fmt(totalBal)}`,
     actions: `<button type="button" class="btn pri" data-a="newWorker">+ İşçi əlavə et</button>`,
     body: `<div class="card">${DB.workers.length ? `<div class="tw"><table><thead><tr><th>İşçi</th><th>Ödəniş</th><th class="n">Bu ay işi</th><th class="n">Hesablanıb</th><th class="n">Ödənib</th><th class="n">Qalıq borc</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">İşçi yoxdur</div>'}</div>
-    ${wtCard()}
-    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Qeydlər</h3></div>
-      ${ops.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>İşçi</th><th>Növ</th><th>Sahə</th><th class="n">Gördüyü iş</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
-      ${ops.map(x => x.t === 'acc'
-        ? `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td>${x.o.work ? `<b>${esc(x.o.work)}</b>` : 'Hesablandı'}${x.o.note ? ' · ' + esc(x.o.note) : ''}</td><td>${esc(fieldName(x.o.fieldId))}</td><td class="n">${accTxt(x.o) || '—'}${num(x.o.rate) && accPay(x.o) !== 'ayliq' && accTxt(x.o) ? `<div style="font-size:13px;color:var(--muted)">× ${wmoney(x.o.rate)}</div>` : ''}</td><td class="n">${fmt(x.o.amount)}</td>${rowActs('accrual', x.o.id)}</tr>`
-        : `<tr><td>${fmtD(x.o.date)}</td><td>${esc((worker(x.o.workerId) || {}).name || '—')}</td><td><span class="tag paid">Ödəniş</span>${x.o.note ? ' ' + esc(x.o.note) : ''}</td><td>—</td><td class="n">—</td><td class="n pos">${fmt(x.o.amount)}</td>${rowActs('wpay', x.o.id, true)}</tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">Qeyd yoxdur</div>'}</div>`
+    ${DB.workers.length ? '<p class="hint no-print" style="margin:14px 4px 0">İşçinin gördüyü işləri və ödənişləri görmək üçün adına basın.</p>' : ''}
+    ${wtCard()}`
+  };
+}
+function pageWorker() {
+  const w = worker(VIEW.p.id); if (!w) { VIEW.page = 'workers'; return pageWorkers(); }
+  const { R, label } = periodOf('all'), per = VIEW.p.per || 'all', bal = workerBalance(w.id);
+  const acc = DB.accruals.filter(a => a.workerId === w.id && inRange(a.date, R)).sort(byDate), pays = DB.wpays.filter(p => p.workerId === w.id && inRange(p.date, R)).sort(byDate);
+  // hansı işdən nə qədər: iş növü və ölçü üzrə
+  const by = {}; acc.forEach(a => { const u = wp(accPay(a)).u, k = (a.work || wp(accPay(a)).t) + '|' + u, o = by[k] = by[k] || { n: a.work || wp(accPay(a)).t, u, q: 0, a: 0 }; o.q = r2(o.q + accQty(a)); o.a = r2(o.a + num(a.amount)); });
+  const mach = DB.machines.filter(m => m.driverId === w.id);
+  const dt = 'height:38px;border-radius:10px;border:1px solid #CFCABB;padding:0 8px';
+  return {
+    title: esc(w.name), navId: 'workers', sub: esc(w.role || 'İşçi'),
+    actions: `<button type="button" class="btn" data-a="go" data-p="workers">← İşçilər</button><button type="button" class="btn" data-a="edit_worker" data-id="${w.id}">Düzəliş</button><button type="button" class="btn" data-a="print">PDF / Çap</button><button type="button" class="btn" data-a="newWPay" data-worker="${w.id}">Ödəniş et</button><button type="button" class="btn pri" data-a="newAccrual" data-worker="${w.id}">${wp(w.pay).b}</button>`,
+    body: `<div class="card pad pinfo" style="display:flex;flex-wrap:wrap;gap:8px 28px">${w.phone ? `<div class="kv"><span>Telefon</span> <b>${esc(w.phone)}</b></div>` : ''}<div class="kv"><span>Ödəniş</span> ${w.pay === 'is' ? priceList(w) || '<b>Görülən işə görə</b>' : `<b>${wp(w.pay).t} · ${wmoney(w.rate)}</b>`}</div>${mach.length ? `<div class="kv"><span>Sürdüyü texnika</span> ${mach.map(m => `<a href="#" data-a="go" data-p="machine" data-id="${m.id}"><b>${esc(m.name)}</b></a>`).join(', ')}</div>` : ''}</div>
+    <div class="chips no-print" style="margin:14px 0">${[['month', 'Bu ay'], ['year', 'Bu il'], ['all', 'Hamısı'], ['custom', 'Tarix seç']].map(([v, t]) => chip('per', v, t, per)).join('')}</div>
+    ${per === 'custom' ? `<div class="row no-print" style="margin-bottom:14px"><input type="date" data-change="f:pfrom" value="${esc(VIEW.p.pfrom || '')}" style="${dt}"><input type="date" data-change="f:pto" value="${esc(VIEW.p.pto || '')}" style="${dt}"></div>` : ''}
+    <div class="grid g4"><div class="card pad stat"><div class="l">Hesablanıb · ${esc(label)}</div><div class="v">${fmt(sum(acc, a => num(a.amount)))}</div></div><div class="card pad stat"><div class="l">Ödənib · ${esc(label)}</div><div class="v pos">${fmt(sum(pays, p => num(p.amount)))}</div></div><div class="card pad stat dark"><div class="l">Ümumi qalıq borc</div><div class="v">${fmt(bal)}</div></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Hansı işi nə qədər görüb</h3></div>${acc.length ? `<div class="tw"><table><tbody>${Object.values(by).sort((a, b) => b.a - a.a).map(o => `<tr><td>${esc(o.n)}</td><td class="n">${o.q ? fmtN(o.q) + ' ' + esc(o.u) : '—'}</td><td class="n"><b>${fmt(o.a)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">İş yazılmayıb</div>'}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Gördüyü işlər (${acc.length})</h3></div>${acc.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>İş</th><th>Sahə</th><th class="n">Gördüyü iş</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>
+      ${acc.map(a => `<tr><td>${fmtD(a.date)}</td><td>${a.work ? `<b>${esc(a.work)}</b>` : 'Hesablandı'}${a.note ? `<div style="font-size:13px;color:var(--muted)">${esc(a.note)}</div>` : ''}</td><td>${esc(fieldName(a.fieldId))}</td><td class="n">${accTxt(a) || '—'}${num(a.rate) && accPay(a) !== 'ayliq' && accTxt(a) ? `<div style="font-size:13px;color:var(--muted)">× ${wmoney(a.rate)}</div>` : ''}</td><td class="n"><b>${fmt(a.amount)}</b></td>${rowActs('accrual', a.id)}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Hələ yazılmayıb</div>'}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Ödənişlər (${pays.length})</h3></div>${pays.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Qeyd</th><th class="n">Məbləğ</th><th></th></tr></thead><tbody>${pays.map(p => `<tr><td>${fmtD(p.date)}</td><td>${esc(p.note || '—')}</td><td class="n pos"><b>${fmt(p.amount)}</b></td>${rowActs('wpay', p.id, true)}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ödəniş yoxdur</div>'}</div>`
   };
 }
 function workerForm(w) {
@@ -3415,7 +3427,7 @@ A.mapSave = () => {
 
 /* ---------- marşrut və başlanğıc ---------- */
 const ROUTES = {
-  home: pageHome, fields: pageFields, field: pageField, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, workers: pageWorkers,
+  home: pageHome, fields: pageFields, field: pageField, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, worker: pageWorker, workers: pageWorkers,
   buys: pageBuys, sales: () => pageSales(), expenses: () => pageExpenses(), debts: pageDebts, persons: pagePersons, person: pagePerson, reports: pageReports, settings: pageSettings,
   mod_ferma: () => pageModule('ferma'), mod_findiq: () => pageModule('findiq'), mod_derman: () => pageModule('derman')
 };
