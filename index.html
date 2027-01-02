@@ -1026,7 +1026,7 @@ function defaults() {
       season: ''
     },
     fields: [], items: [], moves: [], harvests: [], sales: [], spays: [], incomes: [],
-    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: [], worktypes: []
+    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: [], worktypes: [], areas: []
   };
 }
 function seedItems(d) {
@@ -1120,7 +1120,7 @@ function opts(list, sel, emptyLabel) {
   list.forEach(o => { h += `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`; });
   return h;
 }
-const fieldOpts = (sel, empty) => opts(DB.fields.map(f => ({ v: f.id, t: f.name + (f.crop ? ' · ' + itemName(f.crop) : '') })), sel, empty === undefined ? 'Ümumi (sahəyə aid deyil)' : empty);
+const fieldOpts = (sel, empty) => opts(DB.fields.map(f => ({ v: f.id, t: f.name + (f.crop ? ' · ' + itemName(f.crop) : '') + (area(f.area) ? ' · ' + area(f.area).name : '') })), sel, empty === undefined ? 'Ümumi (sahəyə aid deyil)' : empty);
 const itemOpts = (sel, filter, empty) => opts(DB.items.filter(filter || (() => true)).map(i => ({ v: i.id, t: `${i.name} (${i.unit}) · ${modName(i.module)}` })), sel, empty);
 const modOpts = (sel, list) => opts(MODULES.filter(m => !list || list.includes(m.id)).map(m => ({ v: m.id, t: m.name })), sel);
 const catOpts = sel => { const cats = DB.settings.expenseCats.slice(); if (sel && !cats.includes(sel)) cats.push(sel); return opts(cats.map(c => ({ v: c, t: c })), sel); };
@@ -1408,21 +1408,78 @@ A.quickAdd = () => openModal('Nə yazmaq istəyirsiniz?', `<div class="grid" sty
     .map(([a, t]) => `<button type="button" class="btn" style="height:52px;justify-content:center" data-a="${a}">${t}</button>`).join('')}</div>`, null);
 
 /* ---------- Sahələr ---------- */
-function pageFields() {
-  const cards = DB.fields.map(f => {
-    const s = fieldStats(f.id);
-    return `<div class="card"><div class="card-h"><div><h3>${esc(f.name)}</h3><div class="sub" style="font-size:13.5px;color:var(--muted)">${esc(f.crop ? itemName(f.crop) : 'Bitki seçilməyib')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}</div></div>
-      <div class="row"><button type="button" class="btn sm" data-a="go" data-p="field" data-id="${f.id}">Aç</button><button type="button" class="icon-btn" data-a="edit_field" data-id="${f.id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_field" data-id="${f.id}" aria-label="Sil">${ICON.del}</button></div></div>
-      <div class="pad grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+/* ---------- 📍 Ərazilər: sahələr qrupu (məs. Qaraşov — 30 sahə). Sahədə area xanası ərazinin id-sidir ---------- */
+const AREA0 = 'none';
+const area = id => (id && DB.areas.find(a => a.id === id)) || null;
+const areaFields = id => DB.fields.filter(f => id === AREA0 ? !area(f.area) : f.area === id);
+const areaName = id => id === AREA0 ? (DB.areas.length ? 'Ərazisi seçilməyən sahələr' : 'Bütün sahələr') : (area(id) || { name: '—' }).name;
+const areaIds = () => [...DB.areas.slice().sort((a, b) => a.name.localeCompare(b.name, 'az')).map(a => a.id), ...(areaFields(AREA0).length ? [AREA0] : [])];
+function areaStats(id, R) {
+  const rows = areaFields(id).map(f => Object.assign({ f }, fieldStats(f.id, R))), ids = new Set(rows.map(r => r.f.id)), crop = {};
+  DB.harvests.forEach(h => { if (ids.has(h.fieldId) && inRange(h.date, R)) crop[h.itemId] = r2((crop[h.itemId] || 0) + num(h.qty)); });
+  const inc = sum(rows, r => r.inc), cost = sum(rows, r => r.cost);
+  return { id, rows, n: rows.length, ha: r2(sum(rows, r => num(r.f.ha))), inc, cost, profit: r2(inc - cost), crop };
+}
+const cropTxt = c => Object.entries(c).filter(([, q]) => q).map(([i, q]) => `${esc(itemName(i))} ${fmtQ(q, itemUnit(i))}`).join('<br>') || '—';
+const fieldCrop = (fid, R) => { const c = {}; DB.harvests.forEach(h => { if (h.fieldId === fid && inRange(h.date, R)) c[h.itemId] = r2((c[h.itemId] || 0) + num(h.qty)); }); return c; };
+const stat3 = s => `<div class="pad grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         <div class="stat"><div class="l">Xərc</div><div class="v neg" style="font-size:18px">${fmt(s.cost)}</div></div>
         <div class="stat"><div class="l">Gəlir</div><div class="v pos" style="font-size:18px">${fmt(s.inc)}</div></div>
         <div class="stat"><div class="l">Mənfəət</div><div class="v ${s.profit >= 0 ? 'pos' : 'neg'}" style="font-size:18px">${fmt(s.profit)}</div></div>
-      </div></div>`;
+      </div>`;
+function barsHtml(list) {
+  const mx = Math.max(1, ...list.map(r => Math.max(r.inc, r.cost)));
+  return `<div class="legend"><span><i style="background:#2E6B3A"></i>Gəlir</span><span><i style="background:#E39B6B"></i>Xərc</span></div>
+    <div style="overflow-x:auto"><div style="display:flex;gap:18px;padding:0 6px;align-items:flex-end;min-height:200px">${list.map(r => `<div style="flex:0 0 84px;text-align:center"><div style="display:flex;gap:4px;justify-content:center;align-items:flex-end;height:164px;border-bottom:1px solid var(--line)"><div title="Gəlir ${fmt(r.inc)}" style="width:24px;border-radius:5px 5px 0 0;height:${Math.round(r.inc / mx * 160)}px;background:#2E6B3A"></div><div title="Xərc ${fmt(r.cost)}" style="width:24px;border-radius:5px 5px 0 0;height:${Math.round(r.cost / mx * 160)}px;background:#E39B6B"></div></div><div style="font-size:12.5px;margin-top:6px;color:var(--muted);overflow-wrap:anywhere">${esc(r.name)}</div></div>`).join('')}</div></div>`;
+}
+function areaForm(a) {
+  a = a || { name: '' };
+  const list = DB.fields.slice().sort((x, y) => (y.area === a.id) - (x.area === a.id) || x.name.localeCompare(y.name, 'az'));
+  openModal(a.id ? 'Ərazini dəyiş' : 'Yeni ərazi', `<div class="form">${F('Ərazinin adı', 'name', inp('name', a.name, 'text', 'placeholder="Məs: Qaraşov" autocomplete="off"'), 'full')}
+    <div class="full"><h3 style="margin:4px 0 10px">Bu əraziyə hansı sahələr aiddir?</h3>${list.length ? `<div class="ufix">${list.map(f => `<label class="chk ufrow"><input type="checkbox" name="af_${f.id}" ${a.id && f.area === a.id ? 'checked' : ''}><span><b>${esc(f.name)}</b> · ${fmtN(f.ha)} ha${f.crop ? ' · ' + esc(itemName(f.crop)) : ''}${area(f.area) && f.area !== a.id ? `<br><span class="hint">İndi “${esc(area(f.area).name)}” ərazisindədir, seçsəniz bura keçəcək</span>` : ''}</span></label>`).join('')}</div>` : '<div class="hint">Hələ sahə yoxdur. Ərazini açandan sonra sahə əlavə edə bilərsiniz.</div>'}</div></div>`, d => {
+    const n = d.name.trim().replace(/\s+/g, ' '); if (!n) return 'Ərazinin adını yazın.';
+    if (DB.areas.some(x => x.id !== a.id && normName(x.name) === normName(n))) return 'Bu adda ərazi artıq var.';
+    const id = a.id || uid(); if (a.id) area(a.id).name = n; else DB.areas.push({ id, name: n });
+    list.forEach(f => { const x = field(f.id); if (!x) return; if (d['af_' + f.id]) x.area = id; else if (x.area === id) x.area = ''; });
+  });
+}
+A.newArea = () => areaForm();
+A.edit_area = ds => areaForm(Object.assign({}, area(ds.id)));
+A.del_area = ds => confirmBox(`<b>${esc(area(ds.id).name)}</b> ərazisi silinsin? İçindəki sahələr və qeydləri silinmir, sadəcə ərazisiz qalır.`, () => { DB.fields.forEach(f => { if (f.area === ds.id) f.area = ''; }); DB.areas = DB.areas.filter(a => a.id !== ds.id); });
+const periodSeg = (pr, attrs) => `<div class="seg" role="tablist">${[['month', 'Bu ay'], ['year', 'Bu il'], ['all', 'Hamısı'], ['custom', 'Tarix seç']].map(([id, t]) => `<button type="button" role="tab" aria-selected="${pr === id}" class="${pr === id ? 'on' : ''}" data-a="go" ${attrs} data-preset="${id}">${t}</button>`).join('')}</div>`;
+function pageArea() {
+  const id = VIEW.p.id, src = VIEW.p.src === 'reports' ? 'reports' : 'fields';
+  if (id !== AREA0 && !area(id)) { VIEW.page = src; VIEW.p = {}; return src === 'reports' ? pageReports() : pageFields(); }
+  const { preset, R, label } = reportRange(), S = areaStats(id, R), own = id !== AREA0, dt = 'height:40px;border-radius:10px;border:1px solid #CFCABB;padding:0 10px';
+  const keep = `data-preset="${preset}"${preset === 'custom' ? ` data-from="${R.from}" data-to="${R.to}"` : ''}`;
+  return {
+    title: esc(areaName(id)), navId: src, sub: `${S.n} sahə · ${fmtN(S.ha)} ha · ${esc(label)}`,
+    actions: `<button type="button" class="btn" data-a="go" data-p="${src}" ${src === 'reports' ? keep : ''}>← ${src === 'reports' ? 'Hesabatlar' : 'Sahələr'}</button><button type="button" class="btn" data-a="print">PDF / Çap</button>${own ? `<button type="button" class="btn" data-a="edit_area" data-id="${id}">Sahələri yerləşdir</button><button type="button" class="btn pri" data-a="newField" data-area="${id}">+ Yeni sahə</button>` : '<button type="button" class="btn pri" data-a="newArea">+ Ərazi aç</button>'}`,
+    body: `<div class="row no-print" style="margin-bottom:16px">${periodSeg(preset, `data-p="area" data-id="${id}" data-src="${src}"`)}
+      ${preset === 'custom' ? `<input type="date" aria-label="Başlanğıc" data-change="rfrom" value="${R.from}" style="${dt}"><input type="date" aria-label="Son" data-change="rto" value="${R.to}" style="${dt}">` : ''}</div>
+    <div class="grid g4"><div class="card pad stat"><div class="l">Gəlir</div><div class="v pos">${fmt(S.inc)}</div></div><div class="card pad stat"><div class="l">Xərc</div><div class="v neg">${fmt(S.cost)}</div>${S.ha && S.cost ? `<div class="sub" style="font-size:13px;color:var(--muted)">${fmt(r2(S.cost / S.ha))}/ha</div>` : ''}</div><div class="card pad stat dark"><div class="l">Mənfəət</div><div class="v">${fmt(S.profit)}</div></div><div class="card pad stat"><div class="l">Məhsul</div><div class="v" style="font-size:18px">${cropTxt(S.crop)}</div></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Sahələr (${S.n})</h3></div>${S.n ? `<div class="tw"><table><thead><tr><th>Sahə</th><th>Bitki</th><th class="n">ha</th><th class="n">Məhsul</th><th class="n">Gəlir</th><th class="n">Xərc</th><th class="n">Xərc/ha</th><th class="n">Mənfəət</th></tr></thead><tbody>
+      ${S.rows.map(r => `<tr><td><a href="#" data-a="go" data-p="field" data-id="${r.f.id}"><b>${esc(r.f.name)}</b></a></td><td>${esc(r.f.crop ? itemName(r.f.crop) : '—')}</td><td class="n">${fmtN(r.f.ha)}</td><td class="n">${cropTxt(fieldCrop(r.f.id, R))}</td><td class="n">${fmt(r.inc)}</td><td class="n">${fmt(r.cost)}</td><td class="n">${num(r.f.ha) ? fmt(r2(r.cost / num(r.f.ha))) : '—'}</td><td class="n ${r.profit >= 0 ? 'pos' : 'neg'}"><b>${fmt(r.profit)}</b></td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="2">Cəmi</td><td class="n">${fmtN(S.ha)}</td><td class="n">${cropTxt(S.crop)}</td><td class="n">${fmt(S.inc)}</td><td class="n">${fmt(S.cost)}</td><td class="n">${S.ha ? fmt(r2(S.cost / S.ha)) : '—'}</td><td class="n">${fmt(S.profit)}</td></tr></tfoot></table></div>` : '<div class="empty">Bu ərazidə hələ sahə yoxdur. <b>Sahələri yerləşdir</b> düyməsi ilə siyahıdan seçin.</div>'}</div>
+    ${S.rows.some(r => r.inc || r.cost) ? `<div class="card pad" style="margin-top:16px">${barsHtml(S.rows.map(r => ({ name: r.f.name, inc: r.inc, cost: r.cost })))}</div>` : ''}`
+  };
+}
+
+function pageFields() {
+  const loose = areaFields(AREA0);
+  const acards = areaIds().filter(id => id !== AREA0).map(id => { const s = areaStats(id), go = `data-a="go" data-p="area" data-id="${id}" data-preset="all"`;
+    return `<div class="card"><div class="card-h"><div><h3><a href="#" ${go}>📍 ${esc(areaName(id))}</a></h3><div class="sub" style="font-size:13.5px;color:var(--muted)">${s.n} sahə · ${fmtN(s.ha)} ha</div></div>
+      <div class="row"><button type="button" class="btn sm" ${go}>Aç</button><button type="button" class="icon-btn" data-a="edit_area" data-id="${id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_area" data-id="${id}" aria-label="Sil">${ICON.del}</button></div></div>${stat3(s)}</div>`; }).join('');
+  const cards = loose.map(f => {
+    const s = fieldStats(f.id);
+    return `<div class="card"><div class="card-h"><div><h3>${esc(f.name)}</h3><div class="sub" style="font-size:13.5px;color:var(--muted)">${esc(f.crop ? itemName(f.crop) : 'Bitki seçilməyib')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}</div></div>
+      <div class="row"><button type="button" class="btn sm" data-a="go" data-p="field" data-id="${f.id}">Aç</button><button type="button" class="icon-btn" data-a="edit_field" data-id="${f.id}" aria-label="Düzəliş et">${ICON.edit}</button><button type="button" class="icon-btn" data-a="del_field" data-id="${f.id}" aria-label="Sil">${ICON.del}</button></div></div>
+      ${stat3(s)}</div>`;
   }).join('');
   return {
     title: 'Sahələr', sub: 'Hər sahə üzrə xərc, məhsul və gəlir',
-    actions: `<button type="button" class="btn" data-a="go" data-p="map">Xəritə</button><button type="button" class="btn pri" data-a="newField">+ Sahə əlavə et</button>`,
-    body: DB.fields.length ? `<div class="grid">${cards}</div>` : `<div class="card empty">Hələ sahə yoxdur. <b>+ Sahə əlavə et</b> düyməsini basın.</div>`
+    actions: `<button type="button" class="btn" data-a="go" data-p="map">Xəritə</button><button type="button" class="btn" data-a="newArea">+ Ərazi aç</button><button type="button" class="btn pri" data-a="newField">+ Sahə əlavə et</button>`,
+    body: DB.fields.length || DB.areas.length ? `<div class="grid">${acards}${acards && cards ? '<h3 style="margin:8px 4px 0">Ərazisi seçilməyən sahələr</h3>' : ''}${cards}</div>` : `<div class="card empty">Hələ sahə yoxdur. <b>+ Sahə əlavə et</b> düyməsini basın.</div>`
   };
 }
 function fieldForm(f) {
@@ -1432,14 +1489,18 @@ function fieldForm(f) {
     ${F('Əkilən bitki', 'crop', sel('crop', itemOpts(f.crop, i => i.module === 'taxil', '— seçin —')), '', 'Siyahıda yoxdursa, Anbar → "+ Mal / məhsul" ilə əlavə edin')}
     ${F('Sahəsi, hektar', 'ha', numInp('ha', f.ha))}
     ${F('Mövsüm', 'season', inp('season', f.season, 'text', 'placeholder="Məs: 2025–2026"'))}
+    ${F('Ərazi', 'area', sel('area', opts([...DB.areas.map(a => ({ v: a.id, t: a.name })), { v: NEW_ID, t: '➕ Yeni ərazi aç…' }], area(f.area) ? f.area : '', '— seçilməyib —')))}
+    <div id="arBox" class="hidden">${F('Yeni ərazinin adı', 'areaNm', inp('areaNm', '', 'text', 'placeholder="Məs: Qaraşov" autocomplete="off"'))}</div>
     ${F('Qeyd', 'note', inp('note', f.note))}
   </div>`, d => {
     if (!d.name.trim()) return 'Sahənin adını yazın.';
-    const obj = { id: f.id || uid(), name: d.name.trim(), crop: d.crop, ha: num(d.ha), season: d.season.trim(), note: d.note.trim() };
+    const an = String(d.areaNm || '').trim().replace(/\s+/g, ' '); if (d.area === NEW_ID && !an) return 'Yeni ərazinin adını yazın.';
+    if (d.area === NEW_ID) { const ex = DB.areas.find(a => normName(a.name) === normName(an)); if (ex) d.area = ex.id; else { d.area = uid(); DB.areas.push({ id: d.area, name: an }); } }
+    const obj = { id: f.id || uid(), name: d.name.trim(), crop: d.crop, ha: num(d.ha), season: d.season.trim(), note: d.note.trim(), area: d.area };
     if (f.id) Object.assign(field(f.id), obj); else DB.fields.push(obj);
-  });
+  }, { onInput: fm => show(fm, 'arBox', fv(fm, 'area') === NEW_ID) });
 }
-A.newField = () => fieldForm();
+A.newField = ds => fieldForm(ds && ds.area ? { season: DB.settings.season, area: ds.area } : null);
 A.edit_field = ds => fieldForm(Object.assign({}, field(ds.id)));
 A.del_field = ds => {
   const used = costLines().some(l => l.fieldId === ds.id) || DB.sales.some(s => s.fieldId === ds.id) || DB.harvests.some(h => h.fieldId === ds.id);
@@ -1483,7 +1544,7 @@ function pageField() {
       ${sales.length ? `<div class="tw"><table><thead><tr><th>Tarix</th><th>Məhsul</th><th>Haradan</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəmi</th></tr></thead><tbody>${sales.map(x => `<tr><td>${fmtD(x.date)}</td><td>${esc(itemName(x.itemId))}</td><td>${esc(saleFrom(x))}</td><td class="n">${fmtQ(x.qty, itemUnit(x.itemId))}</td><td class="n">${fmt(x.price)}</td><td class="n"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Satış yoxdur</div>'}
     </div>`;
   return { title: esc(f.name), navId: 'fields', sub: `${esc(f.crop ? itemName(f.crop) : '')} · ${fmtN(f.ha)} ha${f.season ? ' · ' + esc(f.season) : ''}`, body,
-    actions: `<button type="button" class="btn" data-a="go" data-p="fields">← Sahələr</button>${hasGeo(f) ? `<button type="button" class="btn" data-a="go" data-p="map" data-id="${f.id}">Xəritədə göstər</button>` : `<button type="button" class="btn" data-a="mapStart" data-id="${f.id}">Xəritədə çək</button>`}<button type="button" class="btn" data-a="print">PDF / Çap</button>` };
+    actions: `<button type="button" class="btn" data-a="go" ${area(f.area) ? `data-p="area" data-id="${f.area}" data-preset="all">← ${esc(area(f.area).name)}` : 'data-p="fields">← Sahələr'}</button>${hasGeo(f) ? `<button type="button" class="btn" data-a="go" data-p="map" data-id="${f.id}">Xəritədə göstər</button>` : `<button type="button" class="btn" data-a="mapStart" data-id="${f.id}">Xəritədə çək</button>`}<button type="button" class="btn" data-a="print">PDF / Çap</button>` };
 }
 
 /* ---------- 🏬 Anbarlar və pul yerləri ---------- */
@@ -2652,11 +2713,7 @@ function reportData() {
 }
 function pageReports() {
   const D = reportData();
-  const maxV = Math.max(1, ...D.fieldsRows.map(r => Math.max(r.inc, r.cost)));
-  const bars = D.fieldsRows.length ? `<div class="legend"><span><i style="background:#2E6B3A"></i>Gəlir</span><span><i style="background:#E39B6B"></i>Xərc</span></div>
-    <div class="bars">${D.fieldsRows.map(r => `<div class="bar-g"><div class="bar-p"><div class="bar" title="Gəlir ${fmt(r.inc)}" style="height:${Math.round(r.inc / maxV * 160)}px;background:#2E6B3A"></div><div class="bar" title="Xərc ${fmt(r.cost)}" style="height:${Math.round(r.cost / maxV * 160)}px;background:#E39B6B"></div></div></div>`).join('')}</div>
-    <div style="display:flex;gap:18px;padding:0 6px;overflow-x:auto">${D.fieldsRows.map(r => `<div class="bar-l" style="min-width:70px">${esc(r.f.name)}</div>`).join('')}</div>` : '';
-  const pr = D.preset;
+  const pr = D.preset, G = areaIds().map(id => areaStats(id, D.R)), keep = `data-src="reports" data-preset="${pr}"${pr === 'custom' ? ` data-from="${D.R.from}" data-to="${D.R.to}"` : ''}`;
   const body = `
     <div class="row no-print" style="margin-bottom:16px">
       <div class="seg" role="tablist">${[['month', 'Bu ay'], ['year', 'Bu il'], ['all', 'Hamısı'], ['custom', 'Tarix seç']].map(([id, t]) => `<button type="button" role="tab" aria-selected="${pr === id}" class="${pr === id ? 'on' : ''}" data-a="go" data-p="reports" data-preset="${id}">${t}</button>`).join('')}</div>
@@ -2668,11 +2725,11 @@ function pageReports() {
       <div class="card pad stat"><div class="l">Xərc</div><div class="v neg">${fmt(D.totCost)}</div></div>
       <div class="card pad stat dark"><div class="l">Mənfəət</div><div class="v">${fmt(r2(D.totInc - D.totCost))}</div></div>
     </div>
-    <div class="card" style="margin-top:16px"><div class="card-h"><h3>Sahələr üzrə (taxılçılıq)</h3></div>
-      ${D.fieldsRows.length ? `<div class="pad">${bars}</div><div class="tw"><table><thead><tr><th>Sahə</th><th>Bitki</th><th class="n">ha</th><th class="n">Məhsul</th><th class="n">Məhsul/ha</th><th class="n">Gəlir</th><th class="n">Xərc</th><th class="n">Xərc/ha</th><th class="n">Mənfəət</th></tr></thead><tbody>
-      ${D.fieldsRows.map(r => { const u = r.f.crop ? itemUnit(r.f.crop) : ''; return `<tr><td><b>${esc(r.f.name)}</b></td><td>${esc(r.f.crop ? itemName(r.f.crop) : '—')}</td><td class="n">${fmtN(r.f.ha)}</td><td class="n">${fmtQ(r.harvest, u)}</td><td class="n">${r.f.ha ? fmtN(r2(r.harvest / r.f.ha)) : '—'}</td><td class="n">${fmt(r.inc)}</td><td class="n">${fmt(r.cost)}</td><td class="n">${r.f.ha ? fmt(r2(r.cost / r.f.ha)) : '—'}</td><td class="n ${r.profit >= 0 ? 'pos' : 'neg'}"><b>${fmt(r.profit)}</b></td></tr>`; }).join('')}
-      ${D.genInc || D.genCost ? `<tr><td colspan="5">Sahəyə aid olmayan (ümumi)</td><td class="n">${fmt(D.genInc)}</td><td class="n">${fmt(D.genCost)}</td><td></td><td class="n"><b>${fmt(r2(D.genInc - D.genCost))}</b></td></tr>` : ''}
-      </tbody><tfoot><tr><td colspan="5">Cəmi taxılçılıq</td><td class="n">${fmt(D.mods[0].inc)}</td><td class="n">${fmt(D.mods[0].cost)}</td><td></td><td class="n">${fmt(r2(D.mods[0].inc - D.mods[0].cost))}</td></tr></tfoot></table></div>` : '<div class="empty">Sahə yoxdur</div>'}
+    <div class="card" style="margin-top:16px"><div class="card-h"><div><h3>Ərazilər üzrə (taxılçılıq)</h3><div class="hint no-print" style="margin-top:2px">İçindəki sahələri görmək üçün ada basın</div></div><button type="button" class="btn sm no-print" data-a="newArea">+ Ərazi aç</button></div>
+      ${G.length ? `${G.length > 1 && G.some(g => g.inc || g.cost) ? `<div class="pad">${barsHtml(G.map(g => ({ name: areaName(g.id), inc: g.inc, cost: g.cost })))}</div>` : ''}<div class="tw"><table><thead><tr><th>Ərazi</th><th class="n">Sahə</th><th class="n">ha</th><th class="n">Məhsul</th><th class="n">Gəlir</th><th class="n">Xərc</th><th class="n">Xərc/ha</th><th class="n">Mənfəət</th></tr></thead><tbody>
+      ${G.map(g => `<tr><td><a href="#" data-a="go" data-p="area" data-id="${g.id}" ${keep}><b>${esc(areaName(g.id))} ›</b></a></td><td class="n">${g.n}</td><td class="n">${fmtN(g.ha)}</td><td class="n">${cropTxt(g.crop)}</td><td class="n">${fmt(g.inc)}</td><td class="n">${fmt(g.cost)}</td><td class="n">${g.ha ? fmt(r2(g.cost / g.ha)) : '—'}</td><td class="n ${g.profit >= 0 ? 'pos' : 'neg'}"><b>${fmt(g.profit)}</b></td></tr>`).join('')}
+      ${D.genInc || D.genCost ? `<tr><td colspan="4">Sahəyə aid olmayan (ümumi)</td><td class="n">${fmt(D.genInc)}</td><td class="n">${fmt(D.genCost)}</td><td></td><td class="n"><b>${fmt(r2(D.genInc - D.genCost))}</b></td></tr>` : ''}
+      </tbody><tfoot><tr><td colspan="4">Cəmi taxılçılıq</td><td class="n">${fmt(D.mods[0].inc)}</td><td class="n">${fmt(D.mods[0].cost)}</td><td></td><td class="n">${fmt(r2(D.mods[0].inc - D.mods[0].cost))}</td></tr></tfoot></table></div>` : '<div class="empty">Sahə yoxdur</div>'}
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><div class="card-h"><h3>Bölmələr üzrə</h3></div><div class="tw"><table><thead><tr><th>Bölmə</th><th class="n">Gəlir</th><th class="n">Xərc</th><th class="n">Mənfəət</th></tr></thead><tbody>
@@ -2697,8 +2754,8 @@ function download(name, content, type) {
 }
 A.csv = () => {
   const D = reportData(); const q = v => '"' + String(v).replace(/"/g, '""') + '"'; const n = v => String(r2(v)).replace('.', ',');
-  const L = [[`${DB.farmName} — hesabat`], ['Dövr', D.label], [], ['Sahə', 'Bitki', 'ha', 'Məhsul', 'Vahid', 'Gəlir', 'Xərc', 'Mənfəət']];
-  D.fieldsRows.forEach(r => L.push([r.f.name, r.f.crop ? itemName(r.f.crop) : '', n(r.f.ha), n(r.harvest), r.f.crop ? itemUnit(r.f.crop) : '', n(r.inc), n(r.cost), n(r.profit)]));
+  const L = [[`${DB.farmName} — hesabat`], ['Dövr', D.label], [], ['Ərazi', 'Sahə', 'Bitki', 'ha', 'Məhsul', 'Vahid', 'Gəlir', 'Xərc', 'Mənfəət']];
+  D.fieldsRows.slice().sort((a, b) => ((area(a.f.area) || {}).name || '\uffff').localeCompare((area(b.f.area) || {}).name || '\uffff', 'az')).forEach(r => L.push([(area(r.f.area) || {}).name || '', r.f.name, r.f.crop ? itemName(r.f.crop) : '', n(r.f.ha), n(r.harvest), r.f.crop ? itemUnit(r.f.crop) : '', n(r.inc), n(r.cost), n(r.profit)]));
   L.push([], ['Bölmə', 'Gəlir', 'Xərc', 'Mənfəət']); D.mods.forEach(x => L.push([modName(x.m), n(x.inc), n(x.cost), n(x.inc - x.cost)]));
   L.push([], ['Xərc kateqoriyası', 'Məbləğ']); Object.entries(D.cats).forEach(([c, v]) => L.push([c, n(v)]));
   L.push([], ['Cəmi gəlir', n(D.totInc)], ['Cəmi xərc', n(D.totCost)], ['Mənfəət', n(D.totInc - D.totCost)]);
@@ -3435,7 +3492,7 @@ A.mapSave = () => {
 
 /* ---------- marşrut və başlanğıc ---------- */
 const ROUTES = {
-  home: pageHome, fields: pageFields, field: pageField, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, worker: pageWorker, workers: pageWorkers,
+  home: pageHome, fields: pageFields, field: pageField, area: pageArea, map: pageMap, harvest: pageHarvest, stock: pageStock, machines: pageMachines, machine: pageMachine, worker: pageWorker, workers: pageWorkers,
   buys: pageBuys, sales: () => pageSales(), expenses: () => pageExpenses(), debts: pageDebts, persons: pagePersons, person: pagePerson, reports: pageReports, settings: pageSettings,
   mod_ferma: () => pageModule('ferma'), mod_findiq: () => pageModule('findiq'), mod_derman: () => pageModule('derman')
 };
