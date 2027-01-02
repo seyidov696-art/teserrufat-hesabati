@@ -1029,7 +1029,7 @@ function defaults() {
       season: ''
     },
     fields: [], items: [], moves: [], harvests: [], sales: [], spays: [], incomes: [],
-    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: [], worktypes: [], areas: []
+    expenses: [], machines: [], jobs: [], workers: [], accruals: [], wpays: [], persons: [], ppays: [], stores: [], cash: [], worktypes: [], areas: [], fwtypes: []
   };
 }
 function seedItems(d) {
@@ -1525,9 +1525,12 @@ const FW = [
   { id: 'diger', t: 'Digər xərclər', cat: 'Digər', u: 'ədəd', s: ['Torpaq icarəsi'] }
 ];
 const FW_UNITS = ['kq', 't', 'l', 'kisə', 'ədəd', 'ha', 'saat', 'gün', 'dəfə'];
-const fwOf = id => FW.find(x => x.id === id) || FW[FW.length - 1];
+// istifadəçinin özünün açdığı bölmələr (DB.fwtypes) "Digər xərclər"dən əvvəl durur
+const fwAll = () => [...FW.slice(0, -1), ...DB.fwtypes.map(x => ({ id: x.id, t: x.name, cat: x.name, u: 'ədəd', s: [], own: true })), FW[FW.length - 1]];
+const fwOf = id => fwAll().find(x => x.id === id) || FW[FW.length - 1];
+const fwUsed = (k, w) => [...new Set(DB.expenses.filter(e => e.fw && e.fw[k] && (!w || e.fw.w === w)).map(e => e.fw[k]))];
 const fwSum = w => r2((num(w.q) || 1) * num(w.price)); // miqdar boşdursa, yazılan qiymət ümumi məbləğdir
-const fwNote = w => [w.name + (num(w.q) ? ' ' + fmtQ(w.q, w.u) : ''), w.note].filter(Boolean).join(' · ');
+const fwNote = w => [w.name + (w.sort ? ' (sort: ' + w.sort + ')' : '') + (num(w.q) ? ' ' + fmtQ(w.q, w.u) : ''), w.note].filter(Boolean).join(' · ');
 // başqa bölmələrdən gələn xərcin (işçi, texnika, adi xərc) hansı işə aid olduğu
 function fwGuess(l) {
   const o = l.kind === 'accrual' ? byId('accruals', l.ref) : l.kind === 'job' ? byId('jobs', l.ref) : null, x = normName((o && o.work) || '') + ' ' + normName(l.cat), has = r => r.test(x);
@@ -1537,7 +1540,7 @@ function fwGuess(l) {
 function fwRows(f, R) {
   const rows = costLines(R).filter(l => l.fieldId === f.id).map(l => {
     const e = l.kind === 'expense' ? byId('expenses', l.ref) : null, w = e && e.fw;
-    if (w) return { g: w.w, date: l.date, name: w.name, sub: w.note, q: num(w.q), u: w.u, price: num(w.price), sum: l.amount, id: e.id, own: true, type: 'expense' };
+    if (w) return { g: fwOf(w.w).id, date: l.date, name: w.name, sub: [w.sort ? 'Sort: ' + w.sort : '', w.note].filter(Boolean).join(' · '), q: num(w.q), u: w.u, price: num(w.price), sum: l.amount, id: e.id, own: true, type: 'expense' };
     const a = l.kind === 'accrual' ? byId('accruals', l.ref) : null;
     return { g: fwGuess(l), date: l.date, name: a && a.work ? a.work : l.cat, sub: [l.src === 'Xərc' ? '' : l.src, a ? (worker(a.workerId) || {}).name : l.note].filter(Boolean).join(': '), q: a ? accQty(a) : 0, u: a ? wp(accPay(a)).u : '', price: a && accQty(a) ? num(a.rate) : 0, sum: l.amount, id: l.ref, type: l.kind };
   });
@@ -1551,8 +1554,8 @@ function pageFwork() {
   const tr = r => `<tr><td>${fmtD(r.date)}</td><td><b>${esc(r.name)}</b>${r.sub ? `<div style="font-size:13px;color:var(--muted)">${esc(r.sub)}</div>` : ''}</td><td class="n">${r.q ? fmtQ(r.q, ulabel(r.u)) : '—'}${r.q && ha && !['ha', 'hektar', 'dəfə', 'gün', 'saat'].includes(r.u) ? `<div style="font-size:13px;color:var(--muted)">${fmtN(r2(r.q / ha))} ${esc(ulabel(r.u))}/ha</div>` : ''}</td>
       <td class="n">${r.own ? `<input class="fwp" aria-label="Qiymət, ${esc(r.name)}" inputmode="decimal" autocomplete="off" placeholder="qiymət" data-change="fwp:${r.id}" value="${numS(r.price)}"><div style="font-size:12.5px;color:var(--muted)">${r.q ? '₼ / 1 ' + esc(ulabel(r.u)) : '₼, ümumi'}</div>` : r.price ? wmoney(r.price) : '—'}</td>
       <td class="n"><b>${r.stock ? '—' : fmt(r.sum)}</b></td>${rowActs(r.type, r.id, r.stock)}</tr>`;
-  const body = FW.map(g => { const l = rows.filter(r => r.g === g.id), t = sum(l, r => r.sum);
-    return `<tr class="fwh"><td colspan="4"><b>${g.t}</b></td><td class="n"><b>${l.length ? fmt(t) : ''}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="newFwork" data-field="${f.id}" data-w="${g.id}">+ Yaz</button></td></tr>${l.map(tr).join('')}`; }).join('');
+  const body = fwAll().map(g => { const l = rows.filter(r => r.g === g.id), t = sum(l, r => r.sum);
+    return `<tr class="fwh"><td colspan="4"><b>${g.t}</b></td><td class="n"><b>${l.length ? fmt(t) : ''}</b></td><td class="acts no-print"><button type="button" class="btn sm" data-a="newFwork" data-field="${f.id}" data-w="${g.id}">+ Yaz</button>${g.own ? ` <button type="button" class="icon-btn" data-a="edit_fwtype" data-id="${g.id}" aria-label="Adını dəyiş">${ICON.edit}</button> <button type="button" class="icon-btn" data-a="del_fwtype" data-id="${g.id}" aria-label="Sil">${ICON.del}</button>` : ''}</td></tr>${l.map(tr).join('')}`; }).join('');
   return {
     title: esc(f.name) + ': görülən işlər', navId: 'fields', sub: `${f.crop ? esc(itemName(f.crop)) + ' · ' : ''}${fmtN(ha)} ha · ${esc(label)}`,
     actions: `<button type="button" class="btn" data-a="go" data-p="field" data-id="${f.id}">← ${esc(f.name)}</button><button type="button" class="btn" data-a="print">PDF / Çap</button><button type="button" class="btn pri" data-a="newFwork" data-field="${f.id}">+ İş yaz</button>`,
@@ -1560,31 +1563,47 @@ function pageFwork() {
       ${preset === 'custom' ? `<input type="date" aria-label="Başlanğıc" data-change="rfrom" value="${R.from}" style="${dt}"><input type="date" aria-label="Son" data-change="rto" value="${R.to}" style="${dt}">` : ''}</div>
     <div class="grid g4"><div class="card pad stat dark"><div class="l">Cəmi xərc</div><div class="v">${fmt(total)}</div></div><div class="card pad stat"><div class="l">1 hektara düşən</div><div class="v">${ha ? fmt(r2(total / ha)) : '—'}</div></div></div>
     ${noP ? `<div class="no-print" style="margin-top:14px;padding:12px 16px;border-radius:12px;background:#FFF3CF;border:1px solid #EBD48A;color:#5C4300">${noP} işin qiyməti hələ yazılmayıb. Qarşısındakı xanaya yazın, cəm özü hesablanacaq.</div>` : ''}
-    <div class="card" style="margin-top:16px"><div class="tw"><table><thead><tr><th>Tarix</th><th>Nə edilib, nə vurulub</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəm</th><th></th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">Ümumi cəm</td><td class="n">${fmt(total)}</td><td></td></tr></tfoot></table></div></div>`
+    <div class="card" style="margin-top:16px"><div class="tw"><table><thead><tr><th>Tarix</th><th>Nə edilib, nə vurulub</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Cəm</th><th></th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">Ümumi cəm</td><td class="n">${fmt(total)}</td><td></td></tr></tfoot></table></div></div>
+    <button type="button" class="btn no-print" data-a="newFwtype" style="width:100%;justify-content:center;border-style:dashed;margin-top:14px">+ Özüm yeni bölmə açım</button>`
   };
 }
 function fworkForm(e, pre) {
   const w = (e && e.fw) || { w: (pre && pre.w) || '', u: '' }, f = field(e ? e.fieldId : pre.field); if (!f) return;
   openModal(e ? 'İşi dəyiş' : 'Görülən iş: ' + f.name, `<div class="form">
-    ${F('Hansı iş', 'w', sel('w', opts(FW.map(g => ({ v: g.id, t: g.t })), w.w, '— seçin —')))}${F('Tarix', 'date', inp('date', e ? e.date : todayStr(), 'date'))}
-    ${F('Nə səpilib / nə vurulub', 'name', inp('name', w.name, 'text', 'list="fwNames" autocomplete="off"') + '<datalist id="fwNames"></datalist>', 'full', '<span id="fwEx"></span>')}
+    ${F('Hansı iş', 'w', sel('w', opts([...fwAll().map(g => ({ v: g.id, t: g.t })), { v: NEW_ID, t: '➕ Özüm yeni bölmə yazım…' }], w.w && fwOf(w.w).id, '— seçin —')))}${F('Tarix', 'date', inp('date', e ? e.date : todayStr(), 'date'))}
+    <div id="fwNew" class="full hidden">${F('Yeni bölmənin adı', 'newW', inp('newW', '', 'text', 'placeholder="Məs: Hasarlama" autocomplete="off"'), '', 'Siyahıda qalacaq, başqa sahələrdə də seçə bilərsiniz')}</div>
+    ${F('<span id="fwNl"></span>', 'name', inp('name', w.name, 'text', 'list="fwNames" autocomplete="off"') + '<datalist id="fwNames"></datalist>', 'full', '<span id="fwEx"></span>')}
+    <div id="fwSort" class="full hidden">${F('Toxumun sortu', 'sort', inp('sort', w.sort, 'text', 'list="fwSorts" placeholder="Məs: Qobustan" autocomplete="off"') + `<datalist id="fwSorts">${fwUsed('sort').map(n => `<option value="${esc(n)}">`).join('')}</datalist>`)}</div>
     <div class="fld">${lbl('Miqdar', 'q')}<div class="qrow">${numInp('q', numS(w.q))}<select name="u" class="usel" aria-label="Vahid">${opts(FW_UNITS.map(u => ({ v: u, t: ulabel(u) })), w.u || 'kq')}</select></div><div class="hint" id="fwHa"></div></div>
     <div class="fld"><label for="f_price" id="fwPl"></label>${numInp('price', numS(w.price))}<div class="hint">Sonra da yaza bilərsiniz</div></div>
     ${F('Qeyd', 'note', inp('note', w.note), 'full')}
     <div class="full" style="font-size:17px"><b id="fwT"></b></div></div>`, d => {
-    if (!d.w) return 'Hansı iş olduğunu seçin.'; if (!d.name.trim()) return 'Nə səpildiyini və ya nə vurulduğunu yazın.';
-    const x = { w: d.w, name: d.name.trim(), q: num(d.q), u: d.u, price: num(d.price), note: d.note.trim() };
+    if (!d.w) return 'Hansı iş olduğunu seçin.'; if (!d.name.trim()) return 'Nə edildiyini və ya nə vurulduğunu yazın.';
+    if (d.w === NEW_ID) { const n = d.newW.trim().replace(/\s+/g, ' '); if (!n) return 'Yeni bölmənin adını yazın.'; const ex = fwAll().find(g => normName(g.t) === normName(n)); if (ex) d.w = ex.id; else { d.w = uid(); DB.fwtypes.push({ id: d.w, name: n }); } }
+    const x = { sort: d.w === 'toxum' ? d.sort.trim() : '', w: d.w, name: d.name.trim(), q: num(d.q), u: d.u, price: num(d.price), note: d.note.trim() };
     const obj = { id: e ? e.id : uid(), date: d.date || todayStr(), cat: fwOf(d.w).cat, amount: fwSum(x), fieldId: f.id, module: 'taxil', note: fwNote(x), fw: x };
     if (e) Object.assign(byId('expenses', e.id), obj); else DB.expenses.push(Object.assign({ machineId: '', parts: [], personId: '', pay: 'nagd', paidNow: 0 }, obj));
   }, { onInput: fm => {
-    const g = FW.find(x => x.id === fv(fm, 'w')), q = num(fv(fm, 'q')), u = fv(fm, 'u'), pr = num(fv(fm, 'price'));
-    if (g && fm.dataset.w !== g.id) { if (!(e && !fm.dataset.w)) fm.querySelector('[name=u]').value = g.u; fm.dataset.w = g.id; fm.querySelector('#fwNames').innerHTML = g.s.map(n => `<option value="${esc(n)}">`).join(''); fm.querySelector('#fwEx').textContent = 'Məs: ' + g.s.join(', '); return fm.dispatchEvent(new Event('input')); }
+    const wv = fv(fm, 'w'), g = wv === NEW_ID ? { id: NEW_ID, u: 'ədəd', s: [] } : fwAll().find(x => x.id === wv), q = num(fv(fm, 'q')), u = fv(fm, 'u'), pr = num(fv(fm, 'price'));
+    show(fm, 'fwNew', wv === NEW_ID); show(fm, 'fwSort', wv === 'toxum');
+    fm.querySelector('#fwNl').textContent = wv === 'toxum' ? 'Nə səpilib' : ['gubre', 'azot', 'derman'].includes(wv) ? 'Nə vurulub' : 'Nə edilib';
+    if (g && fm.dataset.w !== g.id) { if (!(e && !fm.dataset.w)) fm.querySelector('[name=u]').value = g.u; fm.dataset.w = g.id; fm.querySelector('#fwNames').innerHTML = [...new Set([...g.s, ...fwUsed('name', g.id)])].map(n => `<option value="${esc(n)}">`).join(''); fm.querySelector('#fwEx').textContent = g.s.length ? 'Məs: ' + g.s.join(', ') + '. Özünüz də yaza bilərsiniz.' : ''; return fm.dispatchEvent(new Event('input')); }
     fm.querySelector('#fwPl').textContent = q ? `Qiymət (1 ${ulabel(u)}), ₼` : 'Ümumi məbləğ, ₼';
     fm.querySelector('#fwHa').textContent = q && num(f.ha) && !['ha', 'dəfə', 'gün', 'saat'].includes(u) ? `1 hektara ${fmtN(r2(q / num(f.ha)))} ${ulabel(u)} düşür` : '';
     fm.querySelector('#fwT').textContent = pr ? 'Cəm: ' + fmt(fwSum({ q, price: pr })) : '';
   } });
 }
 A.newFwork = ds => fworkForm(null, ds);
+function fwtypeForm(t) {
+  openModal(t ? 'Bölmənin adını dəyiş' : 'Yeni bölmə', `<div class="form">${F('Bölmənin adı', 'name', inp('name', t ? t.name : '', 'text', 'placeholder="Məs: Hasarlama" autocomplete="off"'), 'full')}</div>`, d => {
+    const n = d.name.trim().replace(/\s+/g, ' '); if (!n) return 'Adı yazın.'; if (fwAll().some(g => g.id !== (t && t.id) && normName(g.t) === normName(n))) return 'Bu bölmə artıq var.';
+    if (!t) return void DB.fwtypes.push({ id: uid(), name: n });
+    DB.fwtypes.find(x => x.id === t.id).name = n; DB.expenses.forEach(e => { if (e.fw && e.fw.w === t.id) e.cat = n; });
+  });
+}
+A.newFwtype = () => fwtypeForm();
+A.edit_fwtype = ds => fwtypeForm(DB.fwtypes.find(x => x.id === ds.id));
+A.del_fwtype = ds => confirmBox(`<b>${esc(fwOf(ds.id).t)}</b> bölməsi silinsin? İçində yazılan işlər silinmir, “Digər xərclər”ə keçir.`, () => { DB.expenses.forEach(e => { if (e.fw && e.fw.w === ds.id) { e.fw.w = 'diger'; e.cat = 'Digər'; } }); DB.fwtypes = DB.fwtypes.filter(x => x.id !== ds.id); });
 // səhifədə qiymət xanasına yazanda cəm dərhal hesablanır
 function fwPrice(id, v) {
   const e = byId('expenses', id); if (!e || !e.fw) return; e.fw.price = num(v); e.amount = fwSum(e.fw); save();
