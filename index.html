@@ -1525,12 +1525,20 @@ const FW = [
   { id: 'diger', t: 'Digər xərclər', cat: 'Digər', u: 'ədəd', s: ['Torpaq icarəsi'] }
 ];
 const FW_UNITS = ['kq', 't', 'l', 'kisə', 'ədəd', 'ha', 'saat', 'gün', 'dəfə'];
+// hər bölmədə əlavə xana: [formada adı, siyahıda qısa adı, nümunə]
+const FW_SORT = {
+  sum: ['Hansı texnika / alətlə', 'Texnika', 'Məs: kotan, disk, traktorun adı'], toxum: ['Toxumun sortu', 'Sort', 'Məs: Qobustan'],
+  gubre: ['Gübrənin növü / markası', 'Növü', 'Məs: 12-52, istehsalçısı'], azot: ['Gübrənin növü / markası', 'Növü', 'Məs: 34,4% azot, istehsalçısı'],
+  derman: ['Dərmanın adı / markası', 'Marka', 'Qutunun üstündəki ad'], su: ['Suvarma üsulu', 'Üsul', 'Məs: yağış üsulu, arx, damcı'],
+  bicin: ['Hansı texnika ilə', 'Texnika', 'Məs: kombaynın adı']
+};
+const fwSort = id => FW_SORT[id] || ['Növü / markası', 'Növü', 'İstədiyinizi yazın'];
 // istifadəçinin özünün açdığı bölmələr (DB.fwtypes) "Digər xərclər"dən əvvəl durur
 const fwAll = () => [...FW.slice(0, -1), ...DB.fwtypes.map(x => ({ id: x.id, t: x.name, cat: x.name, u: 'ədəd', s: [], own: true })), FW[FW.length - 1]];
 const fwOf = id => fwAll().find(x => x.id === id) || FW[FW.length - 1];
 const fwUsed = (k, w) => [...new Set(DB.expenses.filter(e => e.fw && e.fw[k] && (!w || e.fw.w === w)).map(e => e.fw[k]))];
 const fwSum = w => r2((num(w.q) || 1) * num(w.price)); // miqdar boşdursa, yazılan qiymət ümumi məbləğdir
-const fwNote = w => [w.name + (w.sort ? ' (sort: ' + w.sort + ')' : '') + (num(w.q) ? ' ' + fmtQ(w.q, w.u) : ''), w.note].filter(Boolean).join(' · ');
+const fwNote = w => [w.name + (w.sort ? ' (' + fwSort(w.w)[1].toLocaleLowerCase('az') + ': ' + w.sort + ')' : '') + (num(w.q) ? ' ' + fmtQ(w.q, w.u) : ''), w.note].filter(Boolean).join(' · ');
 // başqa bölmələrdən gələn xərcin (işçi, texnika, adi xərc) hansı işə aid olduğu
 function fwGuess(l) {
   const o = l.kind === 'accrual' ? byId('accruals', l.ref) : l.kind === 'job' ? byId('jobs', l.ref) : null, x = normName((o && o.work) || '') + ' ' + normName(l.cat), has = r => r.test(x);
@@ -1540,7 +1548,7 @@ function fwGuess(l) {
 function fwRows(f, R) {
   const rows = costLines(R).filter(l => l.fieldId === f.id).map(l => {
     const e = l.kind === 'expense' ? byId('expenses', l.ref) : null, w = e && e.fw;
-    if (w) return { g: fwOf(w.w).id, date: l.date, name: w.name, sub: [w.sort ? 'Sort: ' + w.sort : '', w.note].filter(Boolean).join(' · '), q: num(w.q), u: w.u, price: num(w.price), sum: l.amount, id: e.id, own: true, type: 'expense' };
+    if (w) return { g: fwOf(w.w).id, date: l.date, name: w.name, sub: [w.sort ? fwSort(w.w)[1] + ': ' + w.sort : '', w.note].filter(Boolean).join(' · '), q: num(w.q), u: w.u, price: num(w.price), sum: l.amount, id: e.id, own: true, type: 'expense' };
     const a = l.kind === 'accrual' ? byId('accruals', l.ref) : null;
     return { g: fwGuess(l), date: l.date, name: a && a.work ? a.work : l.cat, sub: [l.src === 'Xərc' ? '' : l.src, a ? (worker(a.workerId) || {}).name : l.note].filter(Boolean).join(': '), q: a ? accQty(a) : 0, u: a ? wp(accPay(a)).u : '', price: a && accQty(a) ? num(a.rate) : 0, sum: l.amount, id: l.ref, type: l.kind };
   });
@@ -1573,21 +1581,21 @@ function fworkForm(e, pre) {
     ${F('Hansı iş', 'w', sel('w', opts([...fwAll().map(g => ({ v: g.id, t: g.t })), { v: NEW_ID, t: '➕ Özüm yeni bölmə yazım…' }], w.w && fwOf(w.w).id, '— seçin —')))}${F('Tarix', 'date', inp('date', e ? e.date : todayStr(), 'date'))}
     <div id="fwNew" class="full hidden">${F('Yeni bölmənin adı', 'newW', inp('newW', '', 'text', 'placeholder="Məs: Hasarlama" autocomplete="off"'), '', 'Siyahıda qalacaq, başqa sahələrdə də seçə bilərsiniz')}</div>
     ${F('<span id="fwNl"></span>', 'name', inp('name', w.name, 'text', 'list="fwNames" autocomplete="off"') + '<datalist id="fwNames"></datalist>', 'full', '<span id="fwEx"></span>')}
-    <div id="fwSort" class="full hidden">${F('Toxumun sortu', 'sort', inp('sort', w.sort, 'text', 'list="fwSorts" placeholder="Məs: Qobustan" autocomplete="off"') + `<datalist id="fwSorts">${fwUsed('sort').map(n => `<option value="${esc(n)}">`).join('')}</datalist>`)}</div>
+    <div id="fwSort" class="full hidden">${F('<span id="fwSl"></span>', 'sort', inp('sort', w.sort, 'text', 'list="fwSorts" autocomplete="off"') + '<datalist id="fwSorts"></datalist>')}</div>
     <div class="fld">${lbl('Miqdar', 'q')}<div class="qrow">${numInp('q', numS(w.q))}<select name="u" class="usel" aria-label="Vahid">${opts(FW_UNITS.map(u => ({ v: u, t: ulabel(u) })), w.u || 'kq')}</select></div><div class="hint" id="fwHa"></div></div>
     <div class="fld"><label for="f_price" id="fwPl"></label>${numInp('price', numS(w.price))}<div class="hint">Sonra da yaza bilərsiniz</div></div>
     ${F('Qeyd', 'note', inp('note', w.note), 'full')}
     <div class="full" style="font-size:17px"><b id="fwT"></b></div></div>`, d => {
     if (!d.w) return 'Hansı iş olduğunu seçin.'; if (!d.name.trim()) return 'Nə edildiyini və ya nə vurulduğunu yazın.';
     if (d.w === NEW_ID) { const n = d.newW.trim().replace(/\s+/g, ' '); if (!n) return 'Yeni bölmənin adını yazın.'; const ex = fwAll().find(g => normName(g.t) === normName(n)); if (ex) d.w = ex.id; else { d.w = uid(); DB.fwtypes.push({ id: d.w, name: n }); } }
-    const x = { sort: d.w === 'toxum' ? d.sort.trim() : '', w: d.w, name: d.name.trim(), q: num(d.q), u: d.u, price: num(d.price), note: d.note.trim() };
+    const x = { sort: d.sort.trim(), w: d.w, name: d.name.trim(), q: num(d.q), u: d.u, price: num(d.price), note: d.note.trim() };
     const obj = { id: e ? e.id : uid(), date: d.date || todayStr(), cat: fwOf(d.w).cat, amount: fwSum(x), fieldId: f.id, module: 'taxil', note: fwNote(x), fw: x };
     if (e) Object.assign(byId('expenses', e.id), obj); else DB.expenses.push(Object.assign({ machineId: '', parts: [], personId: '', pay: 'nagd', paidNow: 0 }, obj));
   }, { onInput: fm => {
     const wv = fv(fm, 'w'), g = wv === NEW_ID ? { id: NEW_ID, u: 'ədəd', s: [] } : fwAll().find(x => x.id === wv), q = num(fv(fm, 'q')), u = fv(fm, 'u'), pr = num(fv(fm, 'price'));
-    show(fm, 'fwNew', wv === NEW_ID); show(fm, 'fwSort', wv === 'toxum');
+    show(fm, 'fwNew', wv === NEW_ID); show(fm, 'fwSort', !!wv); fm.querySelector('#fwSl').textContent = fwSort(wv)[0]; fm.querySelector('[name=sort]').placeholder = fwSort(wv)[2];
     fm.querySelector('#fwNl').textContent = wv === 'toxum' ? 'Nə səpilib' : ['gubre', 'azot', 'derman'].includes(wv) ? 'Nə vurulub' : 'Nə edilib';
-    if (g && fm.dataset.w !== g.id) { if (!(e && !fm.dataset.w)) fm.querySelector('[name=u]').value = g.u; fm.dataset.w = g.id; fm.querySelector('#fwNames').innerHTML = [...new Set([...g.s, ...fwUsed('name', g.id)])].map(n => `<option value="${esc(n)}">`).join(''); fm.querySelector('#fwEx').textContent = g.s.length ? 'Məs: ' + g.s.join(', ') + '. Özünüz də yaza bilərsiniz.' : ''; return fm.dispatchEvent(new Event('input')); }
+    if (g && fm.dataset.w !== g.id) { if (!(e && !fm.dataset.w)) fm.querySelector('[name=u]').value = g.u; fm.dataset.w = g.id; fm.querySelector('#fwNames').innerHTML = [...new Set([...g.s, ...fwUsed('name', g.id)])].map(n => `<option value="${esc(n)}">`).join(''); fm.querySelector('#fwSorts').innerHTML = fwUsed('sort', g.id).map(n => `<option value="${esc(n)}">`).join(''); fm.querySelector('#fwEx').textContent = g.s.length ? 'Məs: ' + g.s.join(', ') + '. Özünüz də yaza bilərsiniz.' : ''; return fm.dispatchEvent(new Event('input')); }
     fm.querySelector('#fwPl').textContent = q ? `Qiymət (1 ${ulabel(u)}), ₼` : 'Ümumi məbləğ, ₼';
     fm.querySelector('#fwHa').textContent = q && num(f.ha) && !['ha', 'dəfə', 'gün', 'saat'].includes(u) ? `1 hektara ${fmtN(r2(q / num(f.ha)))} ${ulabel(u)} düşür` : '';
     fm.querySelector('#fwT').textContent = pr ? 'Cəm: ' + fmt(fwSum({ q, price: pr })) : '';
