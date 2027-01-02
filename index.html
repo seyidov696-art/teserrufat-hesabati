@@ -1421,7 +1421,7 @@ function pageFields() {
   return {
     title: 'Sahələr', sub: 'Hər sahə üzrə xərc, məhsul və gəlir',
     actions: `<button type="button" class="btn" data-a="go" data-p="map">Xəritə</button><button type="button" class="btn pri" data-a="newField">+ Sahə əlavə et</button>`,
-    body: DB.fields.length ? `<div class="grid g2">${cards}</div>` : `<div class="card empty">Hələ sahə yoxdur. <b>+ Sahə əlavə et</b> düyməsini basın.</div>`
+    body: DB.fields.length ? `<div class="grid">${cards}</div>` : `<div class="card empty">Hələ sahə yoxdur. <b>+ Sahə əlavə et</b> düyməsini basın.</div>`
   };
 }
 function fieldForm(f) {
